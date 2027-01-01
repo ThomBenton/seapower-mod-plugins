@@ -1,4 +1,4 @@
-// Paradrop 0.7.4 - BepInEx 5 plugin for Sea Power 0.9.3 (own code, written against the game's Seapower-Scripts.dll).
+// Paradrop 0.9.0 - BepInEx 5 plugin for Sea Power 0.9.3 (own code, written against the game's Seapower-Scripts.dll).
 // 0.1.0: first version. 0.1.1: the game's own smoke for the braking rockets.
 // 0.2.0: our own Il-76 (sov_il76, loadouts Paradrop and ParadropBMD): its measured hold floor and ramp (class Bay); the men wait in the hold and walk out in two files.
 // 0.3.0: three BTR-D with troops as well (loadout ParadropBTRD of sov_il76, needs the BTR-D mod sov_btrd). The panel names the vehicle on board.
@@ -23,6 +23,8 @@
 // 0.7.4: rifle squads of the mission's own time: Soviet of about 1970 (sov_1970_squad) before 1994, Russian of about 2000 (rus_2000_squad) before 2018, modern Russian (rus_squad)
 // from then on. Where those soldiers are not switched on: sov_squad as before (Rifles). The squads with an SA-7 gunner are the same in every year.
 // 0.8.0: the squads with an anti-aircraft gunner follow the year too (AaSquad): SA-7 before 1994, Igla after that. Three BMD-4 or two BMD-4M by parachute, two BMD-4M with two squads to land with.
+// 0.9.0: side doors (Bay.Side), first on the base game's C-130 (usaf_c-130, loadout ParadropUS, added by a small mod with #!extend): eight US squads of the mission's own time
+// (UsRifles), 64 men, by both paratroop doors. The doors are painted on the game's model; the plugin lays a dark opening over them while the men leave (Cloths.Doorway).
 // A transport flies over the drop point, opens its ramp and lets out squads or vehicles under parachutes. They come down as real land units.
 // The game flies the aircraft all the time. The plugin orders its height and speed for the run-in, holds its heading while the load leaves, and moves
 // what has left. A squad's own unit is made on the ground where its men will gather, unseen and out of play (HasControl off) until they are all there;
@@ -45,7 +47,7 @@ namespace Paradrop
 {
     internal enum Phase { Idle, Armed, Run, After }
 
-    internal class Load { public int Men, Squads, Sa7; public string Vehicle, Name, First, FirstName; public int Vehicles, Crew; public float Long, Gap = 0.4f; public string Short = "BMD-1", Riders;    // Gap: metres between two vehicles in the hold; First: another vehicle that goes out before the others, same crew and length; Sa7: how many of the squads have an anti-aircraft gunner (they are the last ones out)
+    internal class Load { public int Men, Squads, Sa7; public string Vehicle, Name, First, FirstName; public int Vehicles, Crew; public float Long, Gap = 0.4f; public bool US; public string Short = "BMD-1", Riders;    // Gap: metres between two vehicles in the hold; First: another vehicle that goes out before the others, same crew and length; Sa7: how many of the squads have an anti-aircraft gunner (they are the last ones out)
         public bool Veh { get { return Vehicles > 0; } } }
 
     // where things are in the aircraft, metres in its own frame (+Z forward), measured from the model
@@ -61,11 +63,23 @@ namespace Paradrop
             return Path[Path.Length - 1];
         }
         // sov_il76: measured in its OBJ with Bay_Open at its end (8 s)
-        public static Bay Of()
+        public static Bay Of(string id)
         {
+            if (id == "usaf_c-130") return C130();
             return new Bay { Path = new[] { 11f, -1.52f, -3.4f, -1.52f, -7f, -1.92f, -9.2f, -1.87f, -11.7f, -2.39f }, FirstZ = -4.2f, QueueZ = -6.3f, Lead = 11.5f };
         }
-        public string Open = "Bay_Open", Close = "Bay_Close";
+        public string Open = "Bay_Open", Close = "Bay_Close";                  // the aircraft's own animations; null when it has none
+
+        // men leave by a door on each side. FileX: the files inside; LipX: how far out a man is when the air takes him; the last point of Path is the middle of the door
+        public bool Side; public float LipX, Kmh = 1000f, DoorFront, DoorBack;
+        public float[] Skin;                                                  // the doorway as y, x pairs on the outside of the fuselage, from the sill up
+        // the base game's C-130, measured on its own mesh and paint: door 0.82 x 1.64 m, sill at y -0.78. 130 knots is the usual speed for a static line drop
+        static Bay C130()
+        {
+            return new Bay { Side = true, Open = null, Close = null, Path = new[] { 11f, -0.78f, -4.33f, -0.78f }, FileX = 1.35f, LipX = 2.55f, Lead = 4f, Kmh = 240f, DoorBack = -4.74f, DoorFront = -3.92f,
+                Skin = new[] { -0.78f, 1.662f, -0.70f, 1.711f, -0.55f, 1.824f, -0.40f, 1.921f, -0.25f, 1.969f, -0.10f, 2.012f, 0.05f, 2.060f, 0.20f, 2.102f, 0.35f, 2.137f, 0.50f, 2.160f, 0.65f, 2.180f, 0.86f, 2.184f } };
+        }
+        public float Turn { get { return LipX - FileX; } }                      // metres from the file inside to the open air
     }
 
     internal class Team { public string Id = "sov_squad"; public LandUnit U; public int Out, Lost, Total; public bool Made, Closed; public Transform[] Man; public Material Mat; public int Layer; public Vector3 Scale; }
@@ -90,10 +104,10 @@ namespace Paradrop
         public float SavedAlt; public int SavedTele; public bool Ordered;
         public double Clock, Close; public float Speed; public Vector3 Dir; public double NextLook, NextOrder;
         public List<Item> Items = new List<Item>(); public List<Team> Teams = new List<Team>();
-        public GeoPosition Anchor; public bool Flying;                            // Flying: something of it is still between the hold and its place on the ground
+        public Transform Doors; public GeoPosition Anchor; public bool Flying;                            // Flying: something of it is still between the hold and its place on the ground
     }
 
-    [BepInPlugin(Id, "Paradrop", "0.8.0")]
+    [BepInPlugin(Id, "Paradrop", "0.9.0")]
     public partial class Plugin : BaseUnityPlugin                               // the landings are in Airland.cs
     {
         public const string Id = "se.thomas.paradrop";
@@ -123,6 +137,7 @@ namespace Paradrop
             cVeh = Config.Bind("Drop", "SecondsBetweenVehicles", 3f, "Time between two vehicles.");
             cKey = Config.Bind("Controls", "DropKey", new KeyboardShortcut(KeyCode.L, KeyCode.LeftControl), "Same as the main button of the panel.");
             Types["sov_il76/Paradrop"] = new Load { Men = 8, Squads = 6, Sa7 = 1 };
+            Types["usaf_c-130/ParadropUS"] = new Load { Men = 8, Squads = 8, US = true };
             Types["sov_il76/ParadropBMD"] = new Load { Vehicle = "sov_bmd1", Name = "BMD-1 with five paratroopers", Vehicles = 3, Crew = 7, Long = 5.4f };
             Types["sov_il76/ParadropBMD2"] = new Load { Vehicle = "sov_bmd2", Name = "BMD-2 with five paratroopers", Short = "BMD-2", Vehicles = 3, Crew = 7, Long = 5.41f };
             Types["sov_il76/ParadropBMD3"] = new Load { Vehicle = "sov_bmd3", Name = "BMD-3 with five paratroopers", Short = "BMD-3", Vehicles = 3, Crew = 7, Long = 5.92f, Gap = 0.15f };
@@ -137,7 +152,7 @@ namespace Paradrop
             Patch(h, AccessTools.Method(typeof(LandUnit), "OnFixedUpdate"), nameof(Hooks.UnitPostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "WriteUnitData"), nameof(Hooks.WritePostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "LoadAdditionalUnitData"), nameof(Hooks.LoadPostfix));
-            Log.LogInfo("Paradrop 0.8.0 loaded. Aircraft and loadouts: " + string.Join(", ", new List<string>(Types.Keys).ToArray()));
+            Log.LogInfo("Paradrop 0.9.0 loaded. Aircraft and loadouts: " + string.Join(", ", new List<string>(Types.Keys).ToArray()));
             LandAwake(h);
             CaptureAwake(h);
         }
@@ -167,10 +182,10 @@ namespace Paradrop
             if (Sticks.TryGetValue(a, out s)) return s;
             Load l;
             if (!Types.TryGetValue(a._obp._objectIniName + "/" + a._obp._loadoutVariant, out l)) return null;
-            var n = new Stick { A = a, L = l, H = Bay.Of() };
+            var n = new Stick { A = a, L = l, H = Bay.Of(a._obp._objectIniName) };
             Keys k; if (Loaded.TryGetValue(a, out k)) { n.Seeded = k.Known; n.Auto = k.Auto; n.AutoDone = k.Done; }
             if (l.First != null && !Have(l.First)) { n.Lack = l.FirstName.Replace(" with its crew", ""); n.Status = Tell(a, n.Lack); }
-            else if (!Have(l.Veh ? l.Vehicle : Rifles())) { n.Lack = l.Veh ? l.Short : "the rifle squad"; n.Status = Tell(a, n.Lack); }
+            else if (!Have(l.Veh ? l.Vehicle : Men(l))) { n.Lack = l.Veh ? l.Short : "the rifle squad"; n.Status = Tell(a, n.Lack); }
             return Sticks[a] = n;
         }
 
@@ -178,8 +193,9 @@ namespace Paradrop
         static bool Have(string unit) { return Singleton<FileManager>.Instance.FileExists("land_units/" + unit + ".ini"); }
         static string Tell(ObjectBase o, string what)
         {
-            Log.LogWarning(o._obp._objectIniName + "/" + o._obp._loadoutVariant + ": empty, " + what + " is not in any mod that is switched on. It is in the latest Desant: Soviet Airborne and Air-Landed Forces.");
-            return "Empty: " + what + " was not found. Switch on Desant, or update it.";
+            bool us = o._obp._objectIniName.StartsWith("usa");
+            Log.LogWarning(o._obp._objectIniName + "/" + o._obp._loadoutVariant + ": empty, " + what + " is not in any mod that is switched on. It is in " + (us ? "the mods with US infantry." : "the latest Desant: Soviet Airborne and Air-Landed Forces."));
+            return "Empty: " + what + " was not found. Switch on " + (us ? "a mod with US infantry." : "Desant, or update it.");
         }
 
         static bool InMission()
@@ -199,7 +215,7 @@ namespace Paradrop
             if (s.A._obp._transportCapacity < n * each) s.A._obp._transportCapacity = n * each;
             for (int i = 0; i < n; i++)
             {
-                s.A.GroundCargoManifest.Add(new GroundCargoManifestEntry { GroundUnitId = s.L.Veh ? Which(s.L, i) : SquadOf(n - i, s.L.Sa7), DisplayName = !s.L.Veh ? SquadName(SquadOf(n - i, s.L.Sa7)) : i == 0 && s.L.First != null ? s.L.FirstName : s.L.Name, Personnel = each });
+                s.A.GroundCargoManifest.Add(new GroundCargoManifestEntry { GroundUnitId = s.L.Veh ? Which(s.L, i) : SquadOf(s.L, n - i), DisplayName = !s.L.Veh ? SquadName(SquadOf(s.L, n - i)) : i == 0 && s.L.First != null ? s.L.FirstName : s.L.Name, Personnel = each });
                 s.A._obp.CurrentTransportedOnBoard.Value += each;
             }
         }
@@ -208,7 +224,9 @@ namespace Paradrop
         static string Which(Load l, int i) { return i == 0 && l.First != null ? l.First : l.Vehicle; }
 
         // left: how many squads there are from this one on; the last ones have an anti-aircraft gunner
-        static string SquadOf(int left, int sa7) { return left <= sa7 ? AaSquad() ?? Rifles() : Rifles(); }
+        static string SquadOf(Load l, int left) { return left <= l.Sa7 ? AaSquad() ?? Men(l) : Men(l); }
+        static string Men(Load l) { return l.US ? UsRifles() : Rifles(); }
+        static string SquadOf(int left, int sa7) { return left <= sa7 ? AaSquad() ?? Rifles() : Rifles(); }      // for the landings of the Il-76
 
         static string SquadName(string id) { return id.Contains("_igla_") ? "Rifle squad with Igla" : id.Contains("_sa7_") ? "Rifle squad with SA-7" : "Rifle squad"; }
 
@@ -227,6 +245,15 @@ namespace Paradrop
             if (y >= 2018 && Have("rus_squad")) return "rus_squad";
             if (y >= 1994 && Have("rus_2000_squad")) return "rus_2000_squad";
             return y < 1994 && Have("sov_1970_squad") ? "sov_1970_squad" : "sov_squad";
+        }
+
+        // US soldiers: of Vietnam until the new helmet and camouflage of the early 1980s, of about 2000 until the camouflage of 2015, then those of 2025. The nearest others when that mod is off
+        static string UsRifles()
+        {
+            int y = MissionYear();
+            var order = y >= 2015 ? new[] { "us_2025_squad", "us_2000_squad", "us_cav_squad" } : y >= 1983 ? new[] { "us_2000_squad", "us_2025_squad", "us_cav_squad" } : new[] { "us_cav_squad", "us_2000_squad", "us_2025_squad" };
+            foreach (var id in order) if (Have(id)) return id;
+            return order[0];
         }
 
         // from the mission's own file ("Date=1985,6,14" under [Environment]); 0 if it can't be read
@@ -262,7 +289,7 @@ namespace Paradrop
                 if (!s.Seeded)
                 {
                     Seed(s);
-                    Log.LogInfo(o.getUIDAndDisplayName() + ": " + Aboard(s) + " on board, " + (s.L.Veh ? "vehicles" : "squads (" + Rifles() + ")") + (s.Auto ? ", drops by itself at its next waypoint" : ""));
+                    Log.LogInfo(o.getUIDAndDisplayName() + ": " + Aboard(s) + " on board, " + (s.L.Veh ? "vehicles" : "squads (" + Men(s.L) + ")") + (s.Auto ? ", drops by itself at its next waypoint" : ""));
                 }
                 if (s.Auto && !s.AutoDone && s.P == Phase.Idle && s.A.HasControl && Aboard(s) > 0) { s.AutoDone = true; Arm(s); }
             }
@@ -308,6 +335,7 @@ namespace Paradrop
         {
             if (Sticks.Count == 0 && air.Count == 0 && cloths.Count == 0) return;
             foreach (var c in cloths) if (c.T != null) Destroy(c.T.gameObject);
+            foreach (var s in air) Shut(s);
             foreach (var s in air) foreach (var i in s.Items) foreach (var t in new[] { i.Fig, i.Chute, i.Straps, i.Pallet }) if (t != null) Destroy(t.gameObject);
             Sticks.Clear(); air.Clear(); cloths.Clear(); Carried.Clear(); nextScan = 0;
         }
@@ -354,7 +382,7 @@ namespace Paradrop
             float g = 0;                                                          // the highest ground under the run
             for (int i = -4; i <= 4; i++) g = Mathf.Max(g, HeightM(Geo(Local(s.Zone) + s.Dir * (i * 250f / M))));
             s.A.DesiredAltitude.Value = (g + cHeight.Value) / M;
-            var o = new ConstantSpeed(cSpeed.Value / 1.852f, s.A);
+            var o = new ConstantSpeed(Mathf.Min(cSpeed.Value, s.H.Kmh) / 1.852f, s.A);
             s.A.SetSpeedCommand(ref o);
         }
 
@@ -416,7 +444,8 @@ namespace Paradrop
             if (GameTime.missionElapsedTime >= s.NextOrder) { s.NextOrder = GameTime.missionElapsedTime + 1; Order(s); }
             if (s.Clock > s.Close)
             {
-                s.A.PlayCodeAnim(s.H.Close, true);
+                if (s.H.Close != null) s.A.PlayCodeAnim(s.H.Close, true);
+                Shut(s);
                 Log.LogInfo(s.A.getUIDAndDisplayName() + ": the drop is over, " + Aboard(s) + " still on board");
                 End(s);
                 s.Status = Aboard(s) > 0 ? "Part of the load is still on board." : "The load is out.";
@@ -464,23 +493,25 @@ namespace Paradrop
                 }
                 else
                 {
-                    if (i % s.L.Men == 0) s.Teams.Add(new Team { Total = Mathf.Min(s.L.Men, n - i), Id = SquadOf((n - i + s.L.Men - 1) / s.L.Men, s.L.Sa7) });
+                    if (i % s.L.Men == 0) s.Teams.Add(new Team { Total = Mathf.Min(s.L.Men, n - i), Id = SquadOf(s.L, (n - i + s.L.Men - 1) / s.L.Men) });
                     it.T = s.Teams[s.Teams.Count - 1]; it.Man = i % s.L.Men;
                     it.X = (i % 2 == 0 ? -1 : 1) * s.H.FileX;
                     // both files stand waiting and start walking together, so the distance between two men is their time apart times their speed
                     it.Start = -(s.H.QueueZ - s.H.LipZ) / FileSpeed;
                     it.SlotZ = s.H.LipZ + (float)(it.Out - it.Start) * FileSpeed;
+                    if (s.H.Side) it.Start = it.Out - (s.H.Turn + 1f) / FileSpeed;      // from here on he can be seen through the door (InHold)
                 }
                 s.Items.Add(it);
             }
             s.Close = Drop.Last(n, files, Interval(s)) + 3;
             s.Flying = true; if (!air.Contains(s)) air.Add(s);
-            s.A.PlayCodeAnim(s.H.Open, true);
-            s.Status = "Ramp open.";
+            if (s.H.Open != null) s.A.PlayCodeAnim(s.H.Open, true);
+            s.Status = s.H.Side ? "Doors open." : "Ramp open.";
             if (s.L.Veh) foreach (var it in s.Items) MakeVehicle(s, it);
             else
             {
                 foreach (var tm in s.Teams) MakeTeam(s, tm);
+                if (s.H.Side) foreach (var tm in s.Teams) if (tm.U != null) { s.Doors = Thing("doors", Cloths.Doorway(s.H), Cloths.Mat(tm.U), 0); s.Doors.SetParent(s.A.transform, false); s.Doors.localPosition = Vector3.zero; s.Doors.localRotation = Quaternion.identity; s.Doors.localScale = Vector3.one / 68f; break; }
                 foreach (var it in s.Items)
                 {
                     if (it.T.U == null) { it.Stage = 6; it.T.Lost++; continue; }
@@ -490,14 +521,17 @@ namespace Paradrop
                     InHold(s, it);
                 }
             }
-            Log.LogInfo(string.Format(CultureInfo.InvariantCulture, "{0}: ramp opening, first one out in {1:0.0} s, {2} to leave over {3:0} m, {4:0} km/h, {5:0} m above the drop point",
+            Log.LogInfo(string.Format(CultureInfo.InvariantCulture, "{0}: " + (s.H.Side ? "doors" : "ramp") + " opening, first one out in {1:0.0} s, {2} to leave over {3:0} m, {4:0} km/h, {5:0} m above the drop point",
                 s.A.getUIDAndDisplayName(), wait, n, Drop.Last(n, files, Interval(s)) * v, v * 3.6f, s.A.transform.position.y * M - HeightM(s.Zone)));
         }
+
+        static void Shut(Stick s) { if (s.Doors != null) Destroy(s.Doors.gameObject); s.Doors = null; }
 
         // the aircraft is gone: what is out keeps falling, the rest is lost with it
         static void Lose(Stick s)
         {
             int lost = 0;
+            Shut(s);
             if (s.P == Phase.Run)
                 foreach (var i in s.Items)
                 {
@@ -611,6 +645,18 @@ namespace Paradrop
                 return;
             }
             if (i.Fig == null) return;
+            if (s.H.Side)
+            {
+                // along the file to the door, a turn, and out. left: metres he still has to walk; further in he can't be seen and is not drawn
+                float left = Mathf.Max(0f, (float)(i.Out - s.Clock) * FileSpeed), sign = i.X < 0 ? -1f : 1f, k = Mathf.Clamp01((s.H.Turn + 0.4f - left) / 0.8f);
+                bool seen = left < s.H.Turn + 1f;
+                if (i.Fig.gameObject.activeSelf != seen) i.Fig.gameObject.SetActive(seen);
+                if (!seen) return;
+                i.Fig.position = Floor(s, sign * Mathf.Max(s.H.FileX, s.H.LipX - left), s.H.LipZ + Mathf.Max(0f, left - s.H.Turn));
+                i.Fig.rotation = Quaternion.Slerp(Quaternion.LookRotation(-s.A.transform.forward, s.A.transform.up), Quaternion.LookRotation(s.A.transform.right * sign, s.A.transform.up), k);
+                Show(i, left < 0.35f ? Figures.Jump : Figures.Run(left + i.No * 0.7f), GameTime.deltaTime);
+                return;
+            }
             float gone = FileSpeed * t;
             i.Fig.position = Floor(s, i.X, i.SlotZ - gone);
             i.Fig.rotation = Quaternion.LookRotation(-s.A.transform.forward, s.A.transform.up);
@@ -688,9 +734,10 @@ namespace Paradrop
         static void Leave(Stick s, Item i, Vector3 origin)
         {
             i.Stage = 2;
-            float late = (float)(s.Clock - i.Out), rel = i.V != null ? Mathf.Sqrt(2 * Pull * (i.SlotZ - s.H.LipZ)) : FileSpeed, v = Speed(s) - rel;
+            float late = (float)(s.Clock - i.Out), rel = i.V != null ? Mathf.Sqrt(2 * Pull * (i.SlotZ - s.H.LipZ)) : s.H.Side ? 0f : FileSpeed, v = Speed(s) - rel;
             i.Dir = s.Dir;
-            Vector3 p = Floor(s, i.X, s.H.LipZ) - s.Dir * (Speed(s) * late / M);     // where the ramp was when he left it (late is long under time compression)
+            if (i.Fig != null && !i.Fig.gameObject.activeSelf) i.Fig.gameObject.SetActive(true);      // a long step under time compression
+            Vector3 p = Floor(s, s.H.Side ? (i.X < 0 ? -s.H.LipX : s.H.LipX) : i.X, s.H.LipZ) - s.Dir * (Speed(s) * late / M);     // where the ramp was when he left it (late is long under time compression)
             i.Exit = p - origin; i.Pos = i.Exit;
             i.B = new Body(i.V != null ? Kind.Vehicle : Kind.Man, v, p.y * M);
             if (i.V != null) i.Lean = Mathf.Clamp(Mathf.Asin(Mathf.Clamp(i.V.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg, 0f, 22f);
@@ -723,6 +770,7 @@ namespace Paradrop
             Quaternion swing = Quaternion.Euler(sway * Mathf.Sin((float)b.Time * 1.3f + i.No), 0, sway * Mathf.Cos((float)b.Time * 1.1f + i.No * 2));
             Vector3 axis = swing * trail;
             Quaternion face = Quaternion.LookRotation(i.Dir, Vector3.up);
+            if (s.H.Side && b.Time < 1.5) face = Quaternion.Slerp(Quaternion.LookRotation(i.Side.normalized, Vector3.up), face, Mathf.SmoothStep(0, 1, (float)b.Time / 1.5f));      // he left facing outwards
             if (i.V != null)
             {
                 float tip = b.Time < b.OpenAt ? -Mathf.Lerp(i.Lean, 22f, Mathf.Sin((float)(b.Time / b.OpenAt) * Mathf.PI * 0.5f)) : -22f * (1 - open);   // the tail leaves first, so the nose comes up from the slope it had on the ramp
@@ -999,6 +1047,21 @@ namespace Paradrop
             readonly List<Vector3> v = null, n = null; readonly List<Vector2> u = null; readonly List<int> t = null;
 #endif
             internal Mesh Done(string name) { var m = new Mesh { name = name, hideFlags = HideFlags.DontUnloadUnusedAsset }; m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, u); m.SetTriangles(t, 0); m.RecalculateBounds(); m.RecalculateTangents(); return m; }
+        }
+
+        // a dark opening on each side, 15 mm outside the painted doors, in the aircraft's own frame
+        static Mesh doorway;
+        internal static Mesh Doorway(Bay b)
+        {
+            if (doorway != null) return doorway;
+            var k = new Maker();
+            for (int side = -1; side <= 1; side += 2)
+                for (int i = 2; i < b.Skin.Length; i += 2)
+                {
+                    float x0 = side * (b.Skin[i - 1] + 0.015f), x1 = side * (b.Skin[i + 1] + 0.015f), y0 = b.Skin[i - 2], y1 = b.Skin[i];
+                    k.Quad(new Vector3(x0, y0, b.DoorBack), new Vector3(x1, y1, b.DoorBack), new Vector3(x1, y1, b.DoorFront), new Vector3(x0, y0, b.DoorFront), 6, true);
+                }
+            return doorway = k.Done("paradrop_doorway");
         }
 
         // the lines meet at the origin; the skirt is `lines` above it
