@@ -1,13 +1,13 @@
 #!/bin/sh
 # Builds the plugins. Usage: ./build.sh <folder with the reference DLLs> [plugin ...]
-# Without plugin names it builds all six. GarboEndDate and DcmHelicopters also need AnchorChain.dll. The DLLs are written to out/.
+# Without plugin names it builds all seven. GarboEndDate and DcmHelicopters also need AnchorChain.dll. The DLLs are written to out/.
 # Needs the Mono C# compiler (Debian/Ubuntu: apt install mono-mcs). See README.md for the reference DLLs.
 set -e
 [ -n "$1" ] || { sed -n 2,4p "$0"; exit 1; }
 R=$(cd "$1" && pwd)
 shift
 cd "$(dirname "$0")"
-[ $# -gt 0 ] || set -- TroopLanding ModernSquads StrfDismount Paradrop GarboEndDate DcmHelicopters
+[ $# -gt 0 ] || set -- TroopLanding ModernSquads StrfDismount Paradrop PolnocnyLanding GarboEndDate DcmHelicopters
 L=""
 for d in mscorlib System System.Core netstandard Seapower-Scripts UnityEngine UnityEngine.CoreModule UnityEngine.IMGUIModule \
   UnityEngine.InputLegacyModule UnityEngine.PhysicsModule UnityEngine.AudioModule UnityEngine.AnimationModule \
@@ -30,6 +30,7 @@ for p in "$@"; do
     ModernSquads) n=ModernSquads; s="ModernSquads.cs";;
     StrfDismount) n=StrfDismount; s="StrfDismount.cs";;
     Paradrop) n=Paradrop; s="Paradrop.cs Airland.cs Capture.cs DropMath.cs";;
+    PolnocnyLanding) n=PolnocnyLanding; s="PolnocnyLanding.cs";;
     GarboEndDate) n=CampaignEndDate; s="CampaignEndDate.cs";;
     DcmHelicopters) n=DcmHelicopters; s="DcmHelicopters.cs";;
     *) echo "Unknown plugin: $p"; exit 1;;

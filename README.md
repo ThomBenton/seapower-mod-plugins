@@ -9,6 +9,7 @@ To play, subscribe on the Workshop. You don't need anything from here.
 | [ModernSquads](ModernSquads) | `ModernSquads.dll` | 0.2.0 | Makes the men of a rifle squad run when it moves. Bullets up to 14.5 mm do damage by their own power to a squad, instead of the game's minimum per hit. | Desant |
 | [StrfDismount](StrfDismount) | `StrfDismount.dll` | 0.3.0 | The Strf 9040B and C open the rear door and let their squad out. | Swedish ground forces, Swedish Armed Forces |
 | [Paradrop](Paradrop) | `Paradrop.dll` | 0.8.0 | The Il-76 drops squads and vehicles by parachute or lands and unloads them. Ground units can take airfields. | Ilyushin Il-76 |
+| [PolnocnyLanding](PolnocnyLanding) | `PolnocnyLanding.dll` | 0.4.1 | The Polnocny-C runs up on a beach, opens the bow, lowers the ramp and lands six vehicles. AI ships do it by themselves. The idea of beaching the ship comes from Stan's Project 775 Ropucha-class Landing Ship, used with his permission. | Project 773 (Polnocny-C) |
 | [GarboEndDate](GarboEndDate) | `CampaignEndDate.dll` | 0.2.1 | Ends a Dynamic Campaign Mod campaign on a set date and counts the war will. Hands chosen fleets and bases to the AI. | Operation Garbo 1992 (in testing, not on the Workshop) |
 | [DcmHelicopters](DcmHelicopters) | `DcmHelicopters.dll` | 0.1.0 | Lets helicopters with a base on land load as helicopters in Dynamic Campaign Mod battles. | Operation Garbo 1992 (in testing, not on the Workshop) |
 
@@ -43,6 +44,7 @@ mono tests.exe
 
 ## Changes
 
+- **PolnocnyLanding 0.4.1** (source added 1 January 2027): first version here, the same as in the mod on the Workshop.
 - **Paradrop 0.8.0** (1 January 2027): three BMD-4 or two BMD-4M by parachute, two BMD-4M with two squads to land with; the squads with an anti-aircraft gunner match the year of the mission as well (SA-7 before 1994, Igla after that).
 - **StrfDismount 0.3.0** (1 January 2027): in missions from 2025 on, the Strf 9040B and C carry soldiers of 2025 instead of those of about 2000.
 - **TroopLanding 0.9.27** (1 January 2027): the teams of six from the MH-6 walk again; in 0.9.26 they appeared at their place at once.
