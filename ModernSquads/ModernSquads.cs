@@ -2,6 +2,9 @@
 // and keeps the squad level on the ground. BepInEx 5 plugin, started by Keel. Without Keel the squads work too, but the men slide in their standing poses.
 // 0.1.1: a squad that the Helicopter Troop Landing plugin (0.9.14 and later) moves itself is left alone, rus_squad for one: that plugin names them in the AppDomain.
 // Without that plugin, or with an older one, this one moves them as before.
+// 0.2.0: small arms against squads (class SmallArms). The game gives every hit at least 0.5 points of damage and every bullet fired from an aircraft or helicopter at a mobile land unit
+// at least 2, whatever its power; a squad has 4, so eight rifle bullets (two from a door gun) killed eight men. Here bullets up to 14.5 mm do the damage of their own power to a squad.
+// Shells, grenades, missiles and cannon from 20 mm are as before, and so are vehicles.
 // The class Figures is the one of the Helicopter Troop Landing plugin 0.9.12, without the helicopters. Own code.
 using System;
 using System.Collections.Generic;
@@ -9,6 +12,7 @@ using System.Globalization;
 using System.IO;
 using System.Reflection;
 using BepInEx;
+using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
 using UnityEngine;
@@ -16,7 +20,7 @@ using SeaPower;
 
 namespace ModernSquads
 {
-    [BepInPlugin(Id, "Modern Squads", "0.1.1")]
+    [BepInPlugin(Id, "Modern Squads", "0.2.0")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Id = "se.thomas.modernsquads";
@@ -33,7 +37,8 @@ namespace ModernSquads
             var m = AccessTools.Method(typeof(LandUnit), "OnFixedUpdate");
             if (m == null) Log.LogError("LandUnit.OnFixedUpdate not found (new game version?)");
             else new Harmony(Id).Patch(m, null, new HarmonyMethod(typeof(Plugin), nameof(Fixed)));
-            Log.LogInfo("Modern Squads 0.1.1 loaded.");
+            SmallArms.Start(Config);
+            Log.LogInfo("Modern Squads 0.2.0 loaded.");
         }
 
         public static void Fixed(LandUnit __instance)
@@ -67,6 +72,105 @@ namespace ModernSquads
         }
 
         internal static float Ground(Vector3 p) { return TerrainUtils.GetRealHeightInMetersAt(Utils.worldPositionFromUnityToLongLat(p, Globals._currentCenterTile)) / M; }
+    }
+
+    // What a bullet does to a squad. Read from Sea Power 0.9.3 (Blastzone): GetWeaponDamage sets at least 2 for a projectile from an air unit at a mobile land unit,
+    // and OnHitUnit then raises whatever is left of any hit to 0.5 before BaseSystem.AddDamage.
+    internal static class SmallArms
+    {
+        const float Rifle = 0.04f, Biggest = 0.2f;          // power of a 7.62 mm round in the squads' files; the stock 12.7 mm has 0.1, 14.5 mm 0.15, 20 mm 0.3 and more
+        static ConfigEntry<bool> on, log;
+        static ConfigEntry<float> bullets;
+        static bool broken;
+        static Blastzone now; static LandUnit target; static bool bullet;      // the hit being worked out
+        static readonly Dictionary<string, bool> squads = new Dictionary<string, bool>();
+        static readonly Dictionary<LandUnit, int> hits = new Dictionary<LandUnit, int>();
+
+        static readonly System.Random dice = new System.Random();
+        static FieldInfo fAmmo, fShooter, fWorked;          // private in the game
+        static AmmunitionParameters Ammo(Blastzone b) { return (AmmunitionParameters)fAmmo.GetValue(b); }
+        static ObjectBase Shooter(Blastzone b) { return (ObjectBase)fShooter.GetValue(b); }
+
+        internal static void Start(ConfigFile c)
+        {
+            on = c.Bind("SmallArms", "Enabled", true, "Rifle and machine gun bullets do little damage each to a squad. Off: as the game has it, any eight bullets kill a squad.");
+            bullets = c.Bind("SmallArms", "BulletsForASquad", 60f, new ConfigDescription("About how many 7.62 mm hits destroy a squad of eight. Heavier bullets need fewer (12.7 mm about 24, 14.5 mm about 16).", new AcceptableValueRange<float>(8f, 1000f)));
+            log = c.Bind("SmallArms", "Log", true, "One line in the log when a squad is destroyed by bullets, with the number of hits.");
+            try
+            {
+                var h = new Harmony(Plugin.Id + ".smallarms");
+                MethodInfo dmg = AccessTools.Method(typeof(Blastzone), "GetWeaponDamage"), hit = AccessTools.Method(typeof(Blastzone), "OnHitUnit"), add = AccessTools.Method(typeof(BaseSystem), "AddDamage");
+                fAmmo = AccessTools.Field(typeof(Blastzone), "_ap"); fShooter = AccessTools.Field(typeof(Blastzone), "_launchPlatform"); fWorked = AccessTools.Field(typeof(Blastzone), "_baseDamageData");
+                if (dmg == null || hit == null || add == null || fAmmo == null || fShooter == null || fWorked == null) { Plugin.Log.LogWarning("Small arms: the game's damage code has changed, squads take damage as the game has it."); return; }
+                h.Patch(add, new HarmonyMethod(typeof(SmallArms), nameof(Add)));
+                h.Patch(dmg, null, new HarmonyMethod(typeof(SmallArms), nameof(Damage)));
+                h.Patch(hit, new HarmonyMethod(typeof(SmallArms), nameof(Before)), finalizer: new HarmonyMethod(typeof(SmallArms), nameof(After)));
+                Plugin.Log.LogInfo("Small arms: about " + bullets.Value.ToString("0", CultureInfo.InvariantCulture) + " rifle bullets for a squad" + (on.Value ? "." : " (switched off)."));
+            }
+            catch (Exception e) { broken = true; Plugin.Log.LogError("Small arms switched off: " + e); }
+        }
+
+        // rus_squad, sov_squad5, us_2000_squad6, swe_skgr7_25 ...
+        static LandUnit Squad(ObjectBase o)
+        {
+            var u = o as LandUnit;
+            if (u == null || u._obp == null) return null;
+            string id = u._obp._objectIniName; bool y;
+            if (string.IsNullOrEmpty(id)) return null;
+            if (!squads.TryGetValue(id, out y)) squads[id] = y = System.Text.RegularExpressions.Regex.IsMatch(id, @"_(squad\d*|skgr\d+(_\d+)?)$");
+            return y ? u : null;
+        }
+
+        static float Power(AmmunitionParameters a) { return a._warheadPower * a._damageMultiplier; }
+        static bool IsBullet(Blastzone b) { var a = Ammo(b); return a != null && a._type == Ammunition.Type.Projectile && a._warheadPower > 0 && a._warheadPower <= Biggest; }
+
+        // the bullet of a door gun is worth what it is worth from the ground. Only a factor, so the cover of the Land Combat mod counts whichever of the two comes first
+        public static void Damage(Blastzone __instance, ObjectBase __0, ref float __result)
+        {
+            if (broken || !on.Value) return;
+            try
+            {
+                if (!IsBullet(__instance) || Squad(__0) == null || !((LandUnit)__0)._isMobile) return;
+                var from = Shooter(__instance);
+                if (from == null || !from.IsAirUnit) return;
+                float p = Power(Ammo(__instance));
+                if (p > 0) __result *= p / Mathf.Max(2f, 4f * p);
+            }
+            catch (Exception e) { Stop(e); }
+        }
+
+        public static void Before(Blastzone __instance, ObjectBase __0)
+        {
+            if (broken || !on.Value) return;
+            try { target = Squad(__0); now = target == null ? null : __instance; bullet = now != null && IsBullet(__instance); }
+            catch (Exception e) { Stop(e); }
+        }
+
+        public static void After() { now = null; target = null; }
+
+        public static void Add(BaseSystem __instance, ref float __0)
+        {
+            if (broken || now == null) return;
+            try
+            {
+                var all = fWorked.GetValue(now) as Dictionary<ObjectBase, ValueTuple<bool, float>>;
+                if (all == null || !all.ContainsKey(target)) return;
+                float b = all[target].Item2;
+                if (b <= 0) { __0 = 0; return; }              // the cover stopped it: nothing, instead of the game's 0.5
+                if (!bullet) return;
+                // a 7.62 mm hit is 0.04 x 1.1 (x 1.25 for the player's side at the usual difficulty) before the game's own spread of 0.5-1.2
+                __0 = b * (0.5f + 0.7f * (float)dice.NextDouble()) * (4f / (bullets.Value * Rifle * 1.1f * 1.25f * 0.85f));
+                int n; hits.TryGetValue(target, out n); hits[target] = ++n;
+                if (log.Value && __instance.CurrentIntegrity > 0 && __instance.CurrentIntegrity <= __0)
+                {
+                    Plugin.Log.LogInfo(target.getUIDAndDisplayName() + " is destroyed after " + n + " bullets" + (Shooter(now) == null ? "" : ", the last from " + Shooter(now).getUIDAndDisplayName()));
+                    hits.Remove(target);
+                }
+            }
+            catch (Exception e) { Stop(e); }
+        }
+
+        static void Stop(Exception e) { broken = true; now = null; Plugin.Log.LogError("Small arms switched off after an error: " + e); }
     }
 
     // the eight figures of one squad. The game only knows fixed models; here a man's mesh is changed for the next picture of a run as he moves

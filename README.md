@@ -6,7 +6,7 @@ To play, subscribe on the Workshop. You don't need anything from here.
 | Plugin | DLL | Version | What it does | Used in |
 |---|---|---|---|---|
 | [TroopLanding](TroopLanding) | `Mi24aTroopLanding.dll` | 0.9.27 | Helicopters land and let troops, guns and vehicles out. Armoured vehicles let their squads out. | My Soviet and Polish helicopters, Warsaw Pact Air Power, Desant, Swedish ground forces, Swedish Armed Forces |
-| [ModernSquads](ModernSquads) | `ModernSquads.dll` | 0.1.1 | Makes the men of a rifle squad run when it moves. | Desant |
+| [ModernSquads](ModernSquads) | `ModernSquads.dll` | 0.2.0 | Makes the men of a rifle squad run when it moves. Bullets up to 14.5 mm do damage by their own power to a squad, instead of the game's minimum per hit. | Desant |
 | [StrfDismount](StrfDismount) | `StrfDismount.dll` | 0.3.0 | The Strf 9040B and C open the rear door and let their squad out. | Swedish ground forces, Swedish Armed Forces |
 | [Paradrop](Paradrop) | `Paradrop.dll` | 0.8.0 | The Il-76 drops squads and vehicles by parachute or lands and unloads them. Ground units can take airfields. | Ilyushin Il-76 |
 | [GarboEndDate](GarboEndDate) | `CampaignEndDate.dll` | 0.2.1 | Ends a Dynamic Campaign Mod campaign on a set date and counts the war will. Hands chosen fleets and bases to the AI. | Operation Garbo 1992 (in testing, not on the Workshop) |
