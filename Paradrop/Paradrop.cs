@@ -22,6 +22,7 @@
 // 0.7.3: works on sov_il76 only; the loads for another aircraft that the first tests were flown with are gone.
 // 0.7.4: rifle squads of the mission's own time: Soviet of about 1970 (sov_1970_squad) before 1994, Russian of about 2000 (rus_2000_squad) before 2018, modern Russian (rus_squad)
 // from then on. Where those soldiers are not switched on: sov_squad as before (Rifles). The squads with an SA-7 gunner are the same in every year.
+// 0.8.0: the squads with an anti-aircraft gunner follow the year too (AaSquad): SA-7 before 1994, Igla after that. Three BMD-4 or two BMD-4M by parachute, two BMD-4M with two squads to land with.
 // A transport flies over the drop point, opens its ramp and lets out squads or vehicles under parachutes. They come down as real land units.
 // The game flies the aircraft all the time. The plugin orders its height and speed for the run-in, holds its heading while the load leaves, and moves
 // what has left. A squad's own unit is made on the ground where its men will gather, unseen and out of play (HasControl off) until they are all there;
@@ -44,7 +45,7 @@ namespace Paradrop
 {
     internal enum Phase { Idle, Armed, Run, After }
 
-    internal class Load { public int Men, Squads, Sa7; public string Vehicle, Name, First, FirstName; public int Vehicles, Crew; public float Long, Gap = 0.4f; public string Short = "BMD-1", Riders;    // Gap: metres between two vehicles in the hold; First: another vehicle that goes out before the others, same crew and length; Sa7: how many of the squads have an SA-7 gunner (they are the last ones out)
+    internal class Load { public int Men, Squads, Sa7; public string Vehicle, Name, First, FirstName; public int Vehicles, Crew; public float Long, Gap = 0.4f; public string Short = "BMD-1", Riders;    // Gap: metres between two vehicles in the hold; First: another vehicle that goes out before the others, same crew and length; Sa7: how many of the squads have an anti-aircraft gunner (they are the last ones out)
         public bool Veh { get { return Vehicles > 0; } } }
 
     // where things are in the aircraft, metres in its own frame (+Z forward), measured from the model
@@ -92,7 +93,7 @@ namespace Paradrop
         public GeoPosition Anchor; public bool Flying;                            // Flying: something of it is still between the hold and its place on the ground
     }
 
-    [BepInPlugin(Id, "Paradrop", "0.7.4")]
+    [BepInPlugin(Id, "Paradrop", "0.8.0")]
     public partial class Plugin : BaseUnityPlugin                               // the landings are in Airland.cs
     {
         public const string Id = "se.thomas.paradrop";
@@ -125,6 +126,8 @@ namespace Paradrop
             Types["sov_il76/ParadropBMD"] = new Load { Vehicle = "sov_bmd1", Name = "BMD-1 with five paratroopers", Vehicles = 3, Crew = 7, Long = 5.4f };
             Types["sov_il76/ParadropBMD2"] = new Load { Vehicle = "sov_bmd2", Name = "BMD-2 with five paratroopers", Short = "BMD-2", Vehicles = 3, Crew = 7, Long = 5.41f };
             Types["sov_il76/ParadropBMD3"] = new Load { Vehicle = "sov_bmd3", Name = "BMD-3 with five paratroopers", Short = "BMD-3", Vehicles = 3, Crew = 7, Long = 5.92f, Gap = 0.15f };
+            Types["sov_il76/ParadropBMD4"] = new Load { Vehicle = "sov_bmd4", Name = "BMD-4 with five paratroopers", Short = "BMD-4", Vehicles = 3, Crew = 7, Long = 5.92f, Gap = 0.15f };
+            Types["sov_il76/ParadropBMD4M"] = new Load { Vehicle = "sov_bmd4m", Name = "BMD-4M with five paratroopers", Short = "BMD-4M", Vehicles = 2, Crew = 7, Long = 6.16f, Gap = 0.15f };     // the turret of a third would touch the lower ceiling at the front
             Types["sov_il76/ParadropBMP1"] = new Load { Vehicle = "sov_bmp1", Name = "BMP-1 with a squad of eight", Short = "BMP-1", Vehicles = 2, Crew = 11, Long = 6.75f, Gap = 0.15f };     // a third is too long for the hold
             Types["sov_il76/ParadropBTRD"] = new Load { Vehicle = "sov_btrd", Name = "BTR-D with eight paratroopers", Short = "BTR-D", Vehicles = 3, Crew = 11, Long = 5.88f, Gap = 0.15f };
             Types["sov_il76/ParadropNona"] = new Load { Vehicle = "sov_2s9", Name = "2S9 Nona-S with its crew", Short = "2S9 Nona", Vehicles = 3, Crew = 4, Long = 6.02f, Gap = 0.15f };
@@ -134,7 +137,7 @@ namespace Paradrop
             Patch(h, AccessTools.Method(typeof(LandUnit), "OnFixedUpdate"), nameof(Hooks.UnitPostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "WriteUnitData"), nameof(Hooks.WritePostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "LoadAdditionalUnitData"), nameof(Hooks.LoadPostfix));
-            Log.LogInfo("Paradrop 0.7.4 loaded. Aircraft and loadouts: " + string.Join(", ", new List<string>(Types.Keys).ToArray()));
+            Log.LogInfo("Paradrop 0.8.0 loaded. Aircraft and loadouts: " + string.Join(", ", new List<string>(Types.Keys).ToArray()));
             LandAwake(h);
             CaptureAwake(h);
         }
@@ -175,8 +178,8 @@ namespace Paradrop
         static bool Have(string unit) { return Singleton<FileManager>.Instance.FileExists("land_units/" + unit + ".ini"); }
         static string Tell(ObjectBase o, string what)
         {
-            Log.LogWarning(o._obp._objectIniName + "/" + o._obp._loadoutVariant + ": empty, " + what + " is not in any mod that is switched on. It is in Desant: Soviet Airborne and Air-Landed Forces.");
-            return "Empty: " + what + " was not found. Switch on Desant.";
+            Log.LogWarning(o._obp._objectIniName + "/" + o._obp._loadoutVariant + ": empty, " + what + " is not in any mod that is switched on. It is in the latest Desant: Soviet Airborne and Air-Landed Forces.");
+            return "Empty: " + what + " was not found. Switch on Desant, or update it.";
         }
 
         static bool InMission()
@@ -196,7 +199,7 @@ namespace Paradrop
             if (s.A._obp._transportCapacity < n * each) s.A._obp._transportCapacity = n * each;
             for (int i = 0; i < n; i++)
             {
-                s.A.GroundCargoManifest.Add(new GroundCargoManifestEntry { GroundUnitId = s.L.Veh ? Which(s.L, i) : SquadOf(n - i, s.L.Sa7), DisplayName = !s.L.Veh ? (n - i <= s.L.Sa7 && Have(Sa7Squad) ? "Rifle squad with SA-7" : "Rifle squad") : i == 0 && s.L.First != null ? s.L.FirstName : s.L.Name, Personnel = each });
+                s.A.GroundCargoManifest.Add(new GroundCargoManifestEntry { GroundUnitId = s.L.Veh ? Which(s.L, i) : SquadOf(n - i, s.L.Sa7), DisplayName = !s.L.Veh ? SquadName(SquadOf(n - i, s.L.Sa7)) : i == 0 && s.L.First != null ? s.L.FirstName : s.L.Name, Personnel = each });
                 s.A._obp.CurrentTransportedOnBoard.Value += each;
             }
         }
@@ -204,9 +207,18 @@ namespace Paradrop
         // the vehicle in place i of a full load
         static string Which(Load l, int i) { return i == 0 && l.First != null ? l.First : l.Vehicle; }
 
-        internal const string Sa7Squad = "sov_sa7_squad";                      // in the vehicle mod; without it that squad is an ordinary one
-        // left: how many squads there are from this one on
-        static string SquadOf(int left, int sa7) { return left <= sa7 && Have(Sa7Squad) ? Sa7Squad : Rifles(); }
+        // left: how many squads there are from this one on; the last ones have an anti-aircraft gunner
+        static string SquadOf(int left, int sa7) { return left <= sa7 ? AaSquad() ?? Rifles() : Rifles(); }
+
+        static string SquadName(string id) { return id.Contains("_igla_") ? "Rifle squad with Igla" : id.Contains("_sa7_") ? "Rifle squad with SA-7" : "Rifle squad"; }
+
+        // the squad with an anti-aircraft gunner that goes with Rifles(), or the older sov_sa7_squad; null when neither is in a mod that is switched on: that squad is then an ordinary one
+        static string AaSquad()
+        {
+            string r = Rifles(), own = r == "rus_squad" ? "rus_igla_squad" : r == "rus_2000_squad" ? "rus_2000_igla_squad" : r == "sov_1970_squad" ? "sov_1970_sa7_squad" : null;
+            if (own != null && Have(own)) return own;
+            return Have("sov_sa7_squad") ? "sov_sa7_squad" : null;
+        }
 
         // the riflemen of the mission's own time, or the older sov_squad when their mod is not switched on
         internal static string Rifles()

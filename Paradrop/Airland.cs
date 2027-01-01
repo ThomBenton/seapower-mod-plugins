@@ -35,11 +35,12 @@ namespace Paradrop
         static readonly Bay Down = new Bay { Path = new[] { 11f, -1.52f, -3.4f, -1.52f, -7f, -1.92f, -9.1f, -2.47f, -11.75f, -3.90f, -12.3f, Wheel } };
         static readonly Dictionary<string, Haul> Hauls = new Dictionary<string, Haul>
         {
-            { "sov_il76/AirlandTroops", new Haul { Title = "12 rifle squads, 2 with SA-7", Squads = 12, Gunners = 2 } },
+            { "sov_il76/AirlandTroops", new Haul { Title = "12 rifle squads, 2 with an anti-aircraft gunner", Squads = 12, Gunners = 2 } },
             { "sov_il76/AirlandAA", new Haul { Title = "2 SA-9, an SA-7 team and a rifle squad", Squads = 1, Sa7 = true, Veh = new[] { Sa9(), Sa9() } } },
             { "sov_il76/AirlandRadar", new Haul { Title = "a PPRU-1 Dog Ear, an SA-9, an SA-7 team and a rifle squad", Squads = 1, Sa7 = true, Veh = new[] { DogEar(), Sa9() } } },
             { "sov_il76/AirlandSupply", new Haul { Title = "2 Ural supply trucks and a rifle squad", Squads = 1, Veh = new[] { Ural(), Ural() } } },
-            { "sov_il76/AirlandPT76", new Haul { Title = "2 PT-76 and 2 rifle squads, 1 with SA-7", Squads = 2, Gunners = 1, Veh = new[] { Pt76(), Pt76() } } },
+            { "sov_il76/AirlandPT76", new Haul { Title = "2 PT-76 and 2 rifle squads, 1 with an anti-aircraft gunner", Squads = 2, Gunners = 1, Veh = new[] { Pt76(), Pt76() } } },
+            { "sov_il76/AirlandBMD4M", new Haul { Title = "2 BMD-4M and 2 rifle squads, 1 with an anti-aircraft gunner", Squads = 2, Gunners = 1, Veh = new[] { Bmd4m(), Bmd4m() } } },
             { "sov_il76/AirlandBMP1", new Haul { Title = "2 BMP-1 with their squads", Veh = new[] { Bmp1(), Bmp1() } } },
             { "sov_il76/AirlandBMP2", new Haul { Title = "2 BMP-2 with their squads", Veh = new[] { Bmp2(), Bmp2() } } },
             { "sov_il76/AirlandBTR90", new Haul { Title = "2 BTR-90 with their squads", Veh = new[] { Btr90(), Btr90() } } },
@@ -51,6 +52,7 @@ namespace Paradrop
         static Wheels Pt76() { return new Wheels { Id = "wp_lt_pt-76", Name = "PT-76 and crew", Crew = 3, Back = -3.45f, Nose = 4.2f, Over = 0.9f, Half = 2.2f }; }
 
         // these carry eight men each inside (Mi24aTroopLanding lets them out, Ctrl+L)
+        static Wheels Bmd4m() { return new Wheels { Id = "sov_bmd4m", Name = "BMD-4M, crew and five paratroopers", Crew = 7, Back = -3.13f, Nose = 3.8f, Over = 0.79f, Half = 1.85f }; }     // five men inside
         static Wheels Bmp1() { return new Wheels { Id = "sov_bmp1", Name = "BMP-1, crew and squad", Crew = 11, Back = -3.42f, Nose = 3.39f, Half = 2.0f }; }
         static Wheels Bmp2() { return new Wheels { Id = "sov_bmp2", Name = "BMP-2, crew and squad", Crew = 11, Back = -3.36f, Nose = 3.36f, Half = 2.0f }; }
         static Wheels Btr90() { return new Wheels { Id = "sov_btr90", Name = "BTR-90, crew and squad", Crew = 11, Back = -3.84f, Nose = 3.96f, Half = 2.6f }; }
@@ -104,7 +106,7 @@ namespace Paradrop
                         if (o._obp._transportCapacity < g.L.People) o._obp._transportCapacity = g.L.People;
                         foreach (var v in g.L.Veh) Enter(g, v.Id, v.Name, v.Crew);
                         if (g.L.Sa7) Enter(g, "wp_sa-7_launcher", "SA-7 team", 1);
-                        for (int i = 0; i < g.L.Squads; i++) { string q = SquadOf(g.L.Squads - i, g.L.Gunners); Enter(g, q, q == Sa7Squad ? "Rifle squad with SA-7" : "Rifle squad", 8); }
+                        for (int i = 0; i < g.L.Squads; i++) { string q = SquadOf(g.L.Squads - i, g.L.Gunners); Enter(g, q, SquadName(q), 8); }
                     }
                     Log.LogInfo(o.getUIDAndDisplayName() + ": to land with " + g.L.Title + (g.L.Squads > 0 ? " (" + Rifles() + ")" : "") + (g.Auto ? ", goes in by itself" : ""));
                 }
