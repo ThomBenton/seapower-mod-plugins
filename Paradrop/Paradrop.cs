@@ -1,4 +1,4 @@
-// Paradrop 0.7.3 - BepInEx 5 plugin for Sea Power 0.9.3 (own code, written against the game's Seapower-Scripts.dll).
+// Paradrop 0.7.4 - BepInEx 5 plugin for Sea Power 0.9.3 (own code, written against the game's Seapower-Scripts.dll).
 // 0.1.0: first version. 0.1.1: the game's own smoke for the braking rockets.
 // 0.2.0: our own Il-76 (sov_il76, loadouts Paradrop and ParadropBMD): its measured hold floor and ramp (class Bay); the men wait in the hold and walk out in two files.
 // 0.3.0: three BTR-D with troops as well (loadout ParadropBTRD of sov_il76, needs the BTR-D mod sov_btrd). The panel names the vehicle on board.
@@ -20,6 +20,8 @@
 // after an airfield is taken the panel offers to send in the Il-76 that wait; machine guns that choose their own targets leave the airfield alone too.
 // 0.7.2: when an airfield is taken, all our aircraft without a base look for one (the game's own search), so that its return-to-base order works at once; own window for the panel Landing.
 // 0.7.3: works on sov_il76 only; the loads for another aircraft that the first tests were flown with are gone.
+// 0.7.4: rifle squads of the mission's own time: Soviet of about 1970 (sov_1970_squad) before 1994, Russian of about 2000 (rus_2000_squad) before 2018, modern Russian (rus_squad)
+// from then on. Where those soldiers are not switched on: sov_squad as before (Rifles). The squads with an SA-7 gunner are the same in every year.
 // A transport flies over the drop point, opens its ramp and lets out squads or vehicles under parachutes. They come down as real land units.
 // The game flies the aircraft all the time. The plugin orders its height and speed for the run-in, holds its heading while the load leaves, and moves
 // what has left. A squad's own unit is made on the ground where its men will gather, unseen and out of play (HasControl off) until they are all there;
@@ -42,7 +44,7 @@ namespace Paradrop
 {
     internal enum Phase { Idle, Armed, Run, After }
 
-    internal class Load { public string Squad; public int Men, Squads, Sa7; public string Vehicle, Name, First, FirstName; public int Vehicles, Crew; public float Long, Gap = 0.4f; public string Short = "BMD-1", Riders;    // Gap: metres between two vehicles in the hold; First: another vehicle that goes out before the others, same crew and length; Sa7: how many of the squads have an SA-7 gunner (they are the last ones out)
+    internal class Load { public int Men, Squads, Sa7; public string Vehicle, Name, First, FirstName; public int Vehicles, Crew; public float Long, Gap = 0.4f; public string Short = "BMD-1", Riders;    // Gap: metres between two vehicles in the hold; First: another vehicle that goes out before the others, same crew and length; Sa7: how many of the squads have an SA-7 gunner (they are the last ones out)
         public bool Veh { get { return Vehicles > 0; } } }
 
     // where things are in the aircraft, metres in its own frame (+Z forward), measured from the model
@@ -90,7 +92,7 @@ namespace Paradrop
         public GeoPosition Anchor; public bool Flying;                            // Flying: something of it is still between the hold and its place on the ground
     }
 
-    [BepInPlugin(Id, "Paradrop", "0.7.3")]
+    [BepInPlugin(Id, "Paradrop", "0.7.4")]
     public partial class Plugin : BaseUnityPlugin                               // the landings are in Airland.cs
     {
         public const string Id = "se.thomas.paradrop";
@@ -119,7 +121,7 @@ namespace Paradrop
             cMen = Config.Bind("Drop", "SecondsBetweenMen", 0.4f, "Time between two men in the same file (two files leave by the ramp).");
             cVeh = Config.Bind("Drop", "SecondsBetweenVehicles", 3f, "Time between two vehicles.");
             cKey = Config.Bind("Controls", "DropKey", new KeyboardShortcut(KeyCode.L, KeyCode.LeftControl), "Same as the main button of the panel.");
-            Types["sov_il76/Paradrop"] = new Load { Squad = "sov_squad", Men = 8, Squads = 6, Sa7 = 1 };
+            Types["sov_il76/Paradrop"] = new Load { Men = 8, Squads = 6, Sa7 = 1 };
             Types["sov_il76/ParadropBMD"] = new Load { Vehicle = "sov_bmd1", Name = "BMD-1 with five paratroopers", Vehicles = 3, Crew = 7, Long = 5.4f };
             Types["sov_il76/ParadropBMD2"] = new Load { Vehicle = "sov_bmd2", Name = "BMD-2 with five paratroopers", Short = "BMD-2", Vehicles = 3, Crew = 7, Long = 5.41f };
             Types["sov_il76/ParadropBMD3"] = new Load { Vehicle = "sov_bmd3", Name = "BMD-3 with five paratroopers", Short = "BMD-3", Vehicles = 3, Crew = 7, Long = 5.92f, Gap = 0.15f };
@@ -132,7 +134,7 @@ namespace Paradrop
             Patch(h, AccessTools.Method(typeof(LandUnit), "OnFixedUpdate"), nameof(Hooks.UnitPostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "WriteUnitData"), nameof(Hooks.WritePostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "LoadAdditionalUnitData"), nameof(Hooks.LoadPostfix));
-            Log.LogInfo("Paradrop 0.7.3 loaded. Aircraft and loadouts: " + string.Join(", ", new List<string>(Types.Keys).ToArray()));
+            Log.LogInfo("Paradrop 0.7.4 loaded. Aircraft and loadouts: " + string.Join(", ", new List<string>(Types.Keys).ToArray()));
             LandAwake(h);
             CaptureAwake(h);
         }
@@ -165,7 +167,7 @@ namespace Paradrop
             var n = new Stick { A = a, L = l, H = Bay.Of() };
             Keys k; if (Loaded.TryGetValue(a, out k)) { n.Seeded = k.Known; n.Auto = k.Auto; n.AutoDone = k.Done; }
             if (l.First != null && !Have(l.First)) { n.Lack = l.FirstName.Replace(" with its crew", ""); n.Status = Tell(a, n.Lack); }
-            else if (!Have(l.Veh ? l.Vehicle : l.Squad)) { n.Lack = l.Veh ? l.Short : "the rifle squad"; n.Status = Tell(a, n.Lack); }
+            else if (!Have(l.Veh ? l.Vehicle : Rifles())) { n.Lack = l.Veh ? l.Short : "the rifle squad"; n.Status = Tell(a, n.Lack); }
             return Sticks[a] = n;
         }
 
@@ -194,7 +196,7 @@ namespace Paradrop
             if (s.A._obp._transportCapacity < n * each) s.A._obp._transportCapacity = n * each;
             for (int i = 0; i < n; i++)
             {
-                s.A.GroundCargoManifest.Add(new GroundCargoManifestEntry { GroundUnitId = s.L.Veh ? Which(s.L, i) : SquadOf(s.L.Squad, n - i, s.L.Sa7), DisplayName = !s.L.Veh ? (n - i <= s.L.Sa7 && Have(Sa7Squad) ? "Rifle squad with SA-7" : "Rifle squad") : i == 0 && s.L.First != null ? s.L.FirstName : s.L.Name, Personnel = each });
+                s.A.GroundCargoManifest.Add(new GroundCargoManifestEntry { GroundUnitId = s.L.Veh ? Which(s.L, i) : SquadOf(n - i, s.L.Sa7), DisplayName = !s.L.Veh ? (n - i <= s.L.Sa7 && Have(Sa7Squad) ? "Rifle squad with SA-7" : "Rifle squad") : i == 0 && s.L.First != null ? s.L.FirstName : s.L.Name, Personnel = each });
                 s.A._obp.CurrentTransportedOnBoard.Value += each;
             }
         }
@@ -204,7 +206,28 @@ namespace Paradrop
 
         internal const string Sa7Squad = "sov_sa7_squad";                      // in the vehicle mod; without it that squad is an ordinary one
         // left: how many squads there are from this one on
-        static string SquadOf(string plain, int left, int sa7) { return left <= sa7 && Have(Sa7Squad) ? Sa7Squad : plain; }
+        static string SquadOf(int left, int sa7) { return left <= sa7 && Have(Sa7Squad) ? Sa7Squad : Rifles(); }
+
+        // the riflemen of the mission's own time, or the older sov_squad when their mod is not switched on
+        internal static string Rifles()
+        {
+            int y = MissionYear();
+            if (y >= 2018 && Have("rus_squad")) return "rus_squad";
+            if (y >= 1994 && Have("rus_2000_squad")) return "rus_2000_squad";
+            return y < 1994 && Have("sov_1970_squad") ? "sov_1970_squad" : "sov_squad";
+        }
+
+        // from the mission's own file ("Date=1985,6,14" under [Environment]); 0 if it can't be read
+        static int MissionYear()
+        {
+            try
+            {
+                var ini = Singleton<SceneCreator>.Instance.MissionIni;
+                int y;
+                return ini != null && ini.doesKeyExist("Environment", "Date") && int.TryParse(ini.readValue("Environment", "Date", "", false).Split(',')[0].Trim(), out y) ? y : 0;
+            }
+            catch (Exception) { return 0; }
+        }
 
         static void TakeOff(Stick s, int n)
         {
@@ -227,7 +250,7 @@ namespace Paradrop
                 if (!s.Seeded)
                 {
                     Seed(s);
-                    Log.LogInfo(o.getUIDAndDisplayName() + ": " + Aboard(s) + " on board, " + (s.L.Veh ? "vehicles" : "squads") + (s.Auto ? ", drops by itself at its next waypoint" : ""));
+                    Log.LogInfo(o.getUIDAndDisplayName() + ": " + Aboard(s) + " on board, " + (s.L.Veh ? "vehicles" : "squads (" + Rifles() + ")") + (s.Auto ? ", drops by itself at its next waypoint" : ""));
                 }
                 if (s.Auto && !s.AutoDone && s.P == Phase.Idle && s.A.HasControl && Aboard(s) > 0) { s.AutoDone = true; Arm(s); }
             }
@@ -429,7 +452,7 @@ namespace Paradrop
                 }
                 else
                 {
-                    if (i % s.L.Men == 0) s.Teams.Add(new Team { Total = Mathf.Min(s.L.Men, n - i), Id = SquadOf(s.L.Squad, (n - i + s.L.Men - 1) / s.L.Men, s.L.Sa7) });
+                    if (i % s.L.Men == 0) s.Teams.Add(new Team { Total = Mathf.Min(s.L.Men, n - i), Id = SquadOf((n - i + s.L.Men - 1) / s.L.Men, s.L.Sa7) });
                     it.T = s.Teams[s.Teams.Count - 1]; it.Man = i % s.L.Men;
                     it.X = (i % 2 == 0 ? -1 : 1) * s.H.FileX;
                     // both files stand waiting and start walking together, so the distance between two men is their time apart times their speed

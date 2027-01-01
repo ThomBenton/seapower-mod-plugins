@@ -93,6 +93,12 @@
 // 0.9.19: the UH-1D and UH-1H (usa_uh1d, usa_uh1h, mod usa_uh1) with a US air cavalry squad (us_cav_squad). The cabin doors are always slid back: nothing opens, and the
 //        men get out on both sides at once. The squad is seen sitting in the cabin (Layout.Seated: uh1_man01..08, odd = port, even = starboard, nearest the door first);
 //        each man's seated figure is hidden as his running one appears.
+// 0.9.20: the BMD-4 and BMD-4M (sov_bmd4, sov_bmd4m). Five modern Russian soldiers (rus_squad5: the first five men of rus_squad, same OBJ and run file) climb out behind the turret and jump
+//        down from the stern; the BMD-4M also folds down the plate across the way out. Without the mod Modern Russian Infantry they carry sov_squad5. The deck the men walk on may slope
+//        (VLayout.SillY), also for the BMD-3, whose men used to walk a little inside the deck.
+// 0.9.21: troops of the vehicle's own time. The BMP-1, BTR-D, BMD-1 and BMD-2 carry Soviet soldiers of about 1970 (sov_1970_squad, sov_1970_squad5), the BMP-2 and BMD-3 Russian ones of about
+//        2000 (rus_2000_squad, rus_2000_squad5), or those of 1970 in a mission before 1994. Where those soldiers are not switched on: sov_squad and sov_squad5 as before (Fit). A game saved
+//        with an older version keeps the men it had.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -174,6 +180,7 @@ namespace Mi24aTroopLanding
         public string[] Doors; public Vector3[] Axes; public float[] Turn;   // mesh names (their beginnings), hinge axis and how far each turns
         public float Seconds = 1.8f;
         public float FloorY, SillZ, FootZ, InsideZ;      // floor of the troop compartment, the door sill, where the men step down, where the files start inside
+        public float SillY = -1f;                        // height of the floor at the sill where it slopes; below zero: FloorY
         public float[] Files;                            // sideways offsets of the files of men
         public Vector2[] Way;                            // from the foot of the step round the open doors, for a file on the right (x is mirrored for the left)
         public float Behind = 9f, Spread = 9f, Clear = 7f;   // squad's distance behind the vehicle, sideways step between squads, far enough for the doors to shut
@@ -232,8 +239,21 @@ namespace Mi24aTroopLanding
             return new VLayout
             {
                 Doors = new[] { "bmd3_hatch" }, Axes = new[] { Vector3.right }, Turn = new[] { 80f },
-                Seconds = 1.8f, FloorY = 1.17f, SillZ = -2.95f, FootZ = -4.05f, InsideZ = -1.40f, Files = new[] { 0f }, Hop = true,
+                Seconds = 1.8f, FloorY = 1.40f, SillY = 1.02f, SillZ = -2.95f, FootZ = -4.05f, InsideZ = -1.40f, Files = new[] { 0f }, Hop = true,
                 Way = new[] { new Vector2(0.2f, -5.1f) }, Behind = 11.5f, Clear = 6f, Interval = 1.1f, Timeout = 40f
+            };
+        }
+        // BMD-4: the hull of the BMD-3. BMD-4M: a lid behind the turret (x -0.71..0.58 m, z -1.40..-1.07 m), hinged at its front edge, 80 degrees, and the plate across the front of the trough
+        // between the engine covers (x -0.35..0.22 m), hinged at its foot, folds aft on to the floor. One file along the trough (1.50 m up) and down from the stern (z -3.00 m).
+        // Model scripts: Documents\Sea Power\BMD-4 and BMD-4M
+        static VLayout Bmd4() { VLayout v = Bmd3(); v.Doors = new[] { "bmd4_hatch" }; return v; }
+        static VLayout Bmd4m()
+        {
+            return new VLayout
+            {
+                Doors = new[] { "bmd4m_hatch", "bmd4m_flap" }, Axes = new[] { Vector3.right, Vector3.right }, Turn = new[] { 80f, -86f },
+                Seconds = 2.0f, FloorY = 1.53f, SillY = 1.50f, SillZ = -3.02f, FootZ = -4.30f, InsideZ = -1.25f, Files = new[] { -0.06f }, Hop = true,
+                Way = new[] { new Vector2(0.2f, -5.4f) }, Behind = 11.5f, Clear = 6f, Interval = 1.1f, Timeout = 40f
             };
         }
         // BMP-2: two doors in the stern (x +-0.02..0.94 m, sill 0.61 m up, z -3.02 m), hinged at their outer edges along the leaning stern plate, 105 degrees. Two files, stooping:
@@ -277,7 +297,7 @@ namespace Mi24aTroopLanding
         };
         static readonly Dictionary<string, VLayout> All = new Dictionary<string, VLayout>
         {
-            { "swe_pbv302", Pbv302 }, { "sov_bmd1", Bmd1 }, { "sov_btrd", Btrd }, { "sov_bmd2", Bmd2() }, { "sov_bmd3", Bmd3() }, { "sov_bmp1", Bmp1() }, { "sov_bmp2", Bmp2() }, { "sov_btr90", Btr90() },
+            { "swe_pbv302", Pbv302 }, { "sov_bmd1", Bmd1 }, { "sov_btrd", Btrd }, { "sov_bmd2", Bmd2() }, { "sov_bmd3", Bmd3() }, { "sov_bmd4", Bmd4() }, { "sov_bmd4m", Bmd4m() }, { "sov_bmp1", Bmp1() }, { "sov_bmp2", Bmp2() }, { "sov_btr90", Btr90() },
             { "sov_btr152", Btr("btr152", 1.00f) }, { "sov_btr152v", Btr("btr152v", 1.00f) }, { "sov_btr152v1", Seat(Btr("btr152v1", 1.00f), "btr152v1_man") },
             { "sov_btr152k1", Btr("btr152k1", 1.00f) }, { "sov_btre152v", Btr("btre152v", 1.06f) }
         };
@@ -539,7 +559,7 @@ namespace Mi24aTroopLanding
         public float ClearM = 12f;
     }
 
-    [BepInPlugin(Id, "Helicopter Troop Landing", "0.9.19")]
+    [BepInPlugin(Id, "Helicopter Troop Landing", "0.9.21")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Id = "se.thomas.mi24atrooplanding";
@@ -639,12 +659,14 @@ namespace Mi24aTroopLanding
             foreach (var id in new[] { "usa_uh1d", "usa_uh1h" }) if (!Types.ContainsKey(id)) Types[id] = new Load { Squad = "us_cav_squad", Men = 8, Squads = 1 };
             if (!Types.ContainsKey("sov_mi6/AssaultBMD")) Types["sov_mi6/AssaultBMD"] = new Load { Squad = "sov_squad", Men = 8, Squads = 2, Cargo = new List<Item> { Cargo("sov_bmd1", 7) } };
             if (!Types.ContainsKey("sov_mi26/AssaultBMD")) Types["sov_mi26/AssaultBMD"] = new Load { Squad = "sov_squad", Men = 8, Squads = 2, Cargo = new List<Item> { Cargo("sov_bmd1", 7), Cargo("sov_bmd1", 7) } };
-            if (!VTypes.ContainsKey("sov_bmd1")) VTypes["sov_bmd1"] = new Load { Squad = "sov_squad5", Men = 5, Squads = 1 };
-            if (!VTypes.ContainsKey("sov_bmp1")) VTypes["sov_bmp1"] = new Load { Squad = "sov_squad", Men = 8, Squads = 1 };
-            if (!VTypes.ContainsKey("sov_bmp2")) VTypes["sov_bmp2"] = new Load { Squad = "sov_squad", Men = 8, Squads = 1 };
+            if (!VTypes.ContainsKey("sov_bmd1")) VTypes["sov_bmd1"] = new Load { Squad = "sov_1970_squad5", Men = 5, Squads = 1 };
+            if (!VTypes.ContainsKey("sov_bmp1")) VTypes["sov_bmp1"] = new Load { Squad = "sov_1970_squad", Men = 8, Squads = 1 };
+            if (!VTypes.ContainsKey("sov_bmp2")) VTypes["sov_bmp2"] = new Load { Squad = "rus_2000_squad", Men = 8, Squads = 1 };
             if (!VTypes.ContainsKey("sov_btr90")) VTypes["sov_btr90"] = new Load { Squad = "rus_squad", Men = 8, Squads = 1 };
-            foreach (var v in new[] { "sov_bmd2", "sov_bmd3" }) if (!VTypes.ContainsKey(v)) VTypes[v] = new Load { Squad = "sov_squad5", Men = 5, Squads = 1 };
-            if (!VTypes.ContainsKey("sov_btrd")) VTypes["sov_btrd"] = new Load { Squad = "sov_squad", Men = 8, Squads = 1 };
+            if (!VTypes.ContainsKey("sov_bmd2")) VTypes["sov_bmd2"] = new Load { Squad = "sov_1970_squad5", Men = 5, Squads = 1 };
+            if (!VTypes.ContainsKey("sov_bmd3")) VTypes["sov_bmd3"] = new Load { Squad = "rus_2000_squad5", Men = 5, Squads = 1 };
+            foreach (var v in new[] { "sov_bmd4", "sov_bmd4m" }) if (!VTypes.ContainsKey(v)) VTypes[v] = new Load { Squad = "rus_squad5", Men = 5, Squads = 1 };
+            if (!VTypes.ContainsKey("sov_btrd")) VTypes["sov_btrd"] = new Load { Squad = "sov_1970_squad", Men = 8, Squads = 1 };
             if (!VTypes.ContainsKey("swe_pbv302")) VTypes["swe_pbv302"] = new Load { Squad = "swe_squad", Men = 8, Squads = 1 };
             foreach (var id in new[] { "sov_btr152", "sov_btr152v", "sov_btr152v1", "sov_btre152v", "sov_btr152k1" })
                 if (!VTypes.ContainsKey(id)) VTypes[id] = new Load { Squad = "sov_squad", Men = 8, Squads = id == "sov_btr152k1" ? 1 : 2 };
@@ -653,7 +675,7 @@ namespace Mi24aTroopLanding
             Patch(h, AccessTools.Method(typeof(LandUnit), "OnFixedUpdate"), nameof(Hooks.SquadPostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "WriteUnitData"), nameof(Hooks.WritePostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "LoadAdditionalUnitData"), nameof(Hooks.LoadPostfix));
-            Log.LogInfo("Helicopter Troop Landing 0.9.19 loaded. Helicopters: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ". Vehicles: " + string.Join(", ", new List<string>(VTypes.Keys).ToArray()));
+            Log.LogInfo("Helicopter Troop Landing 0.9.21 loaded. Helicopters: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ". Vehicles: " + string.Join(", ", new List<string>(VTypes.Keys).ToArray()));
         }
 
         static void Patch(Harmony h, MethodInfo m, string post)
@@ -679,20 +701,33 @@ namespace Mi24aTroopLanding
             return s;
         }
 
-        // a squad from a mod of its own: the ordinary riflemen go instead when that mod is not switched on
+        // squads that are not part of the helicopter mods: the ordinary riflemen go instead when their files are not in any mod that is switched on
         static readonly Dictionary<string, bool> here = new Dictionary<string, bool>();
+        static bool Has(string file) { try { var p = Singleton<FileManager>.Instance.GetFile(file); return !string.IsNullOrEmpty(p) && File.Exists(p); } catch (Exception) { return false; } }
         static string Fit(string squad)
         {
-            if (squad != "rus_squad") return squad;
-            bool y;
-            if (!here.TryGetValue(squad, out y))
+            string whole = Figures.Whole(squad), five = squad == whole ? "" : "5";
+            if (whole == "rus_2000_squad") { int y = MissionYear(); if (y > 0 && y < 1994) { whole = "sov_1970_squad"; squad = whole + five; } }
+            if (whole != "rus_squad" && whole != "rus_2000_squad" && whole != "sov_1970_squad") return squad;
+            bool ok;
+            if (!here.TryGetValue(squad, out ok))
             {
-                foreach (var file in new[] { "assets/" + squad + "/models/" + squad + "_run.bin", "land_units/" + squad + ".ini" })
-                    try { var p = Singleton<FileManager>.Instance.GetFile(file); if (!string.IsNullOrEmpty(p) && File.Exists(p)) { y = true; break; } } catch (Exception) { }
-                here[squad] = y;
-                if (!y) Log.LogWarning(squad + " is not installed or not switched on, sov_squad is carried instead.");
+                here[squad] = ok = Has("assets/" + whole + "/models/" + whole + "_run.bin") && Has("land_units/" + squad + ".ini");
+                if (!ok) Log.LogWarning(squad + " is not installed or not switched on, sov_squad" + five + " is carried instead.");
             }
-            return y ? squad : "sov_squad";
+            return ok ? squad : "sov_squad" + five;
+        }
+
+        // the year of the mission, from its own file ("Date=1985,6,14" under [Environment]); 0 if it can't be read
+        static int MissionYear()
+        {
+            try
+            {
+                var ini = Singleton<SceneCreator>.Instance.MissionIni;
+                int y;
+                return ini != null && ini.doesKeyExist("Environment", "Date") && int.TryParse(ini.readValue("Environment", "Date", "", false).Split(',')[0].Trim(), out y) ? y : 0;
+            }
+            catch (Exception) { return 0; }
         }
 
         internal static Veh VehOf(ObjectBase o)
@@ -2090,6 +2125,7 @@ namespace Mi24aTroopLanding
             var u0 = v.U; var L = v.L;
             Vector3 centre = u0.transform.position; centre.y = 0;
             Vector3 ahead = Flat(u0.transform.forward).normalized, right = Flat(u0.transform.right).normalized;
+            if (OnBoard(u0, v.Squad) < 1) foreach (var e in u0.GroundCargoManifest) if (e.Personnel > 0 && Figures.IsSquad(e.GroundUnitId)) { v.Squad = e.GroundUnitId; break; }     // a saved game with the squad of an older version
             int want = Mathf.Min(v.Squads, (OnBoard(u0, v.Squad) + v.Men - 1) / v.Men);
             var om = Singleton<ObjectsManager>.Instance;
             v.Walkers.Clear();
@@ -2138,7 +2174,7 @@ namespace Mi24aTroopLanding
                     {
                         Unit = u, T = t, Heli = u0.transform, RestPos = t.localPosition, RestRot = t.localRotation, Scale = t.localScale, Ramp = !L.Hop, ClearM = L.Clear,
                         Delay = 0.3f + k * L.Interval, Pace = 1f,
-                        DoorLocal = L.At(fx, L.FloorY, L.InsideZ) / M, EdgeLocal = L.At(fx, L.FloorY, L.SillZ) / M, StepLocal = L.At(fx, 0f, L.FootZ) / M
+                        DoorLocal = L.At(fx, L.FloorY, L.InsideZ) / M, EdgeLocal = L.At(fx, L.SillY < 0f ? L.FloorY : L.SillY, L.SillZ) / M, StepLocal = L.At(fx, 0f, L.FootZ) / M
                     };
                     foreach (var wp in L.Way) w.Way.Add(new Vector3(fx < 0 ? -wp.x : wp.x, 0f, wp.y) / M);
                     foreach (var lod in new[] { "_lod1", "_lod2" }) { Transform lt; if (found.TryGetValue(t.name + lod, out lt)) w.Far.Add(lt); }
@@ -2228,9 +2264,10 @@ namespace Mi24aTroopLanding
     // (sov_squad_run.bin, written by squad2/build.py), and changed back to his standing or kneeling one when he stops.
     internal class Figures
     {
-        internal static readonly string[] Handled = { "sov_squad", "swe_squad", "sov_squad5", "rus_squad", "us_cav_squad" };
+        internal static readonly string[] Handled = { "sov_squad", "swe_squad", "sov_squad5", "rus_squad", "us_cav_squad", "rus_squad5", "sov_1970_squad", "sov_1970_squad5", "rus_2000_squad", "rus_2000_squad5" };
         internal static bool IsSquad(string id) { return Array.IndexOf(Handled, id) >= 0; }
-        internal static string Man(string id) { return (id == "sov_squad5" ? "sov_squad" : id) + "_man"; }     // the men's meshes are named after the squad whose OBJ they come from
+        internal static string Whole(string id) { return id.EndsWith("_squad5", StringComparison.Ordinal) ? id.Substring(0, id.Length - 1) : id; }     // five men of a squad of eight
+        internal static string Man(string id) { return Whole(id) + "_man"; }     // the men's meshes are named after the squad whose OBJ they come from
         static readonly string[] Data = { "assets/sov_squad/models/sov_squad_run.bin", "assets/swe_squad/models/swe_squad_run.bin" };
         class Kind { public Vector2[] UV; public int[][] Tris; public Vector3[][] P, N; public Mesh[][] M; public int[] FarV; public Vector2[] FarUV; }
         class Set { public Kind[] Kinds; public int[] ManKind; public float[] ManTall; }   // the pictures of one squad type
@@ -2391,7 +2428,7 @@ namespace Mi24aTroopLanding
             sets[id] = null;
             string path = null;
             // its own file first (assets/<type>/models/<type>_run.bin), then sov_squad's
-            foreach (var d in id == "sov_squad" ? Data : new[] { "assets/" + id + "/models/" + id + "_run.bin", Data[0] })
+            foreach (var d in id == "sov_squad" ? Data : new[] { "assets/" + Whole(id) + "/models/" + Whole(id) + "_run.bin", Data[0] })
             {
                 try { var p = Singleton<FileManager>.Instance.GetFile(d); if (!string.IsNullOrEmpty(p) && File.Exists(p)) { path = p; break; } } catch (Exception) { }
             }

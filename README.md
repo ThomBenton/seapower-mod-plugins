@@ -5,10 +5,10 @@ To play, subscribe on the Workshop. You don't need anything from here.
 
 | Plugin | DLL | Version | What it does | Used in |
 |---|---|---|---|---|
-| [TroopLanding](TroopLanding) | `Mi24aTroopLanding.dll` | 0.9.19 | Helicopters land and let troops, guns and vehicles out. Armoured vehicles let their squads out. | My Soviet and Polish helicopters, Warsaw Pact Air Power, Desant, Swedish ground forces, Swedish Armed Forces |
+| [TroopLanding](TroopLanding) | `Mi24aTroopLanding.dll` | 0.9.21 | Helicopters land and let troops, guns and vehicles out. Armoured vehicles let their squads out. | My Soviet and Polish helicopters, Warsaw Pact Air Power, Desant, Swedish ground forces, Swedish Armed Forces |
 | [ModernSquads](ModernSquads) | `ModernSquads.dll` | 0.1.1 | Makes the men of a rifle squad run when it moves. | Desant |
 | [StrfDismount](StrfDismount) | `StrfDismount.dll` | 0.2.2 | The Strf 9040B and C open the rear door and let their squad out. | Swedish ground forces, Swedish Armed Forces |
-| [Paradrop](Paradrop) | `Paradrop.dll` | 0.7.3 | The Il-76 drops squads and vehicles by parachute or lands and unloads them. Ground units can take airfields. | Ilyushin Il-76 |
+| [Paradrop](Paradrop) | `Paradrop.dll` | 0.7.4 | The Il-76 drops squads and vehicles by parachute or lands and unloads them. Ground units can take airfields. | Ilyushin Il-76 |
 | [GarboEndDate](GarboEndDate) | `CampaignEndDate.dll` | 0.2.1 | Ends a Dynamic Campaign Mod campaign on a set date and counts the war will. Hands chosen fleets and bases to the AI. | Operation Garbo 1992 (in testing, not on the Workshop) |
 | [DcmHelicopters](DcmHelicopters) | `DcmHelicopters.dll` | 0.1.0 | Lets helicopters with a base on land load as helicopters in Dynamic Campaign Mod battles. | Operation Garbo 1992 (in testing, not on the Workshop) |
 
@@ -43,6 +43,8 @@ mono tests.exe
 
 ## Changes
 
+- **Paradrop 0.7.4** (1 January 2027): the rifle squads match the year of the mission (Soviet of about 1970, Russian of about 2000, modern Russian) when a mod with those soldiers is switched on.
+- **TroopLanding 0.9.20 and 0.9.21** (1 January 2027): BMD-4 and BMD-4M; vehicles carry soldiers of their own time.
 - **StrfDismount 0.2.2** (1 January 2027): fixes a fault in 0.2.0 and 0.2.1 that made shells from ships and aircraft burst about 50 m from the gun.
 
 ## Credits and rights

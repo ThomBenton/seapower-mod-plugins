@@ -78,7 +78,7 @@ namespace Paradrop
             if (!Hauls.TryGetValue(a._obp._objectIniName + "/" + a._obp._loadoutVariant, out l)) return null;
             g = new Landing { A = a, L = l, S = new Stick { A = a, H = Down, Dir = Vector3.forward } };
             Keys k; if (Loaded.TryGetValue(a, out k)) g.Auto = k.Land;
-            string lack = l.Squads > 0 && !Have("sov_squad") ? "the rifle squad" : null;
+            string lack = l.Squads > 0 && !Have(Rifles()) ? "the rifle squad" : null;
             foreach (var v in l.Veh) if (!Have(v.Id)) lack = v.Name.Split(',')[0].Replace(" and crew", "");
             if (lack != null) { g.Step = 6; g.Seeded = true; g.Status = Tell(a, lack); }          // step 6: empty, the game does as it likes with it
             return Landings[a] = g;
@@ -104,9 +104,9 @@ namespace Paradrop
                         if (o._obp._transportCapacity < g.L.People) o._obp._transportCapacity = g.L.People;
                         foreach (var v in g.L.Veh) Enter(g, v.Id, v.Name, v.Crew);
                         if (g.L.Sa7) Enter(g, "wp_sa-7_launcher", "SA-7 team", 1);
-                        for (int i = 0; i < g.L.Squads; i++) { string q = SquadOf("sov_squad", g.L.Squads - i, g.L.Gunners); Enter(g, q, q == Sa7Squad ? "Rifle squad with SA-7" : "Rifle squad", 8); }
+                        for (int i = 0; i < g.L.Squads; i++) { string q = SquadOf(g.L.Squads - i, g.L.Gunners); Enter(g, q, q == Sa7Squad ? "Rifle squad with SA-7" : "Rifle squad", 8); }
                     }
-                    Log.LogInfo(o.getUIDAndDisplayName() + ": to land with " + g.L.Title + (g.Auto ? ", goes in by itself" : ""));
+                    Log.LogInfo(o.getUIDAndDisplayName() + ": to land with " + g.L.Title + (g.L.Squads > 0 ? " (" + Rifles() + ")" : "") + (g.Auto ? ", goes in by itself" : ""));
                 }
                 if (g.Sent && g.Step == 0 && g.A._homeBase == null) { g.Sent = false; g.Status = "Its airfield is lost."; Log.LogInfo(o.getUIDAndDisplayName() + " has lost its airfield"); }
                 if (!g.Sent && g.Step == 0 && g.A._homeBase != null && Returning(g.A)) { g.Sent = true; g.Status = "On its way in."; Log.LogInfo(o.getUIDAndDisplayName() + ": ordered back to " + g.A._homeBase.getUIDAndDisplayName() + " with the game's own order"); }
@@ -244,10 +244,10 @@ namespace Paradrop
         static void LandTeam(Landing g, int no)
         {
             bool sa7 = g.L.Sa7 && no == g.L.Squads;                               // after the squads: his figure uses their paint
-            string id = sa7 ? "wp_sa-7_launcher" : SquadOf("sov_squad", g.L.Squads - no, g.L.Gunners); int men = sa7 ? 1 : 8;
+            string id = sa7 ? "wp_sa-7_launcher" : SquadOf(g.L.Squads - no, g.L.Gunners); int men = sa7 ? 1 : 8;
             Vector2 at = Place(g, 5f, null);
             g.S.Dir = Flat(In(g, at.x, 0, at.y) - In(g, 0, 0, Tail)).normalized;
-            var t = new Team { Id = sa7 ? "sov_squad" : id, Total = men, Made = true, U = Make(g.S, id, In(g, at.x, Wheel, at.y)) };
+            var t = new Team { Id = sa7 ? Rifles() : id, Total = men, Made = true, U = Make(g.S, id, In(g, at.x, Wheel, at.y)) };
             if (t.U == null) return;
             ToGround(g, t.U);
             Unseen(t.U, true);
