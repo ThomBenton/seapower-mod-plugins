@@ -1,0 +1,5 @@
+# SHA-256 of the DLL files built from this source (Mono mcs 6.8.0.105, Sea Power 0.9.3, BepInEx 5.4.23.2)
+c669d3e0469d8e5c2c3614e0264d8dc1890005ef5ebc7a77a628a33c047b2572  Mi24aTroopLanding.dll
+d70e87679489ef8ee3e34ae0d6835251973970fbc328e4e137e19c5a667c42d6  ModernSquads.dll
+bae4b71cac88cf226df9a88ac7b71383c826734773963784a133668cd107e287  Paradrop.dll
+b160d656d1e399f336538277c3ae82a094b737a8d72b2d188ec77ce0ad38c0c9  StrfDismount.dll

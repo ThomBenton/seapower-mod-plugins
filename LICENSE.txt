@@ -1,0 +1,5 @@
+Copyright (c) 2026-2027 Thomas (mrresident on the Steam Workshop). All rights reserved.
+
+The source code is published so that players can see what the plugins do and check that the DLL files
+on the Steam Workshop are built from it. You may read it, and build it for your own use or to check it.
+It may not be reused, changed and redistributed, or uploaded elsewhere without permission.
