@@ -1,5 +1,6 @@
 // Strf 90 Dismount - BepInEx 5 plugin for Sea Power 0.9.3 (own code, written against the game's Seapower-Scripts.dll)
-// The Strf 9040B carries a squad of seven (swe_skgr7), the Strf 9040C a squad of six (swe_skgr6). On the order the vehicle stops,
+// The Strf 9040B carries a squad of seven (swe_skgr7), the Strf 9040C a squad of six (swe_skgr6), soldiers of about 2000. In missions
+// from 2025 on they carry the soldiers of 2025 instead (swe_skgr7_25, swe_skgr6_25; 0.3.0). On the order the vehicle stops,
 // opens its rear door (hinged on the starboard edge), the men climb out one after another over the sill and run to their places
 // behind the vehicle; then the door shuts and the vehicle can drive on. The squad is an ordinary land unit under the player's orders.
 // Built on the ways of the Helicopter Troop Landing plugin (Walker, Figures, save keys), as a plugin of its own so the two never meet.
@@ -68,7 +69,7 @@ namespace StrfDismount
         public bool Started, Done;
     }
 
-    [BepInPlugin(Id, "Strf 90 Dismount", "0.2.2")]
+    [BepInPlugin(Id, "Strf 90 Dismount", "0.3.0")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Id = "se.thomas.strfdismount";
@@ -104,7 +105,7 @@ namespace StrfDismount
             if (mv != null && cShellFix.Value) h.Patch(mv, new HarmonyMethod(typeof(ShellFix), nameof(ShellFix.Pre)));
             Diag.On = cDiag.Value;
             if (Diag.On) PatchDiag(h);
-            Log.LogInfo("Strf 90 Dismount 0.2.2 loaded: swe_strf9040b (7 men), swe_strf9040c (6 men); land-unit shells pass other shells: " + (mv != null && cShellFix.Value) + "; diagnostics " + (Diag.On ? "ON" : "off"));
+            Log.LogInfo("Strf 90 Dismount 0.3.0 loaded: swe_strf9040b (7 men), swe_strf9040c (6 men); land-unit shells pass other shells: " + (mv != null && cShellFix.Value) + "; diagnostics " + (Diag.On ? "ON" : "off"));
         }
 
         // the 0.1.x diagnostics (LogOutput.log): hits on squads, bursts, shell passes and collisions. Off unless Diagnostics=true.
@@ -273,6 +274,27 @@ namespace StrfDismount
             foreach (var d in s.Doors) if (d.T != null) d.T.localRotation = d.Shut * Quaternion.AngleAxis(s.S.Turn * k, s.S.Axis);
         }
 
+        // the men of the mission's year: from 2025 the soldiers of 2025, where their files are in a mod that is switched on
+        static string SquadOf(Spec sp)
+        {
+            string late = sp.Squad + "_25";
+            return MissionYear() >= 2025 && Has("land_units/" + late + ".ini") && Has(Figures.DataOf(late)) ? late : sp.Squad;
+        }
+
+        static bool Has(string file) { try { var p = Singleton<FileManager>.Instance.GetFile(file); return !string.IsNullOrEmpty(p) && File.Exists(p); } catch (Exception) { return false; } }
+
+        // the year of the mission, from its own file ("Date=2025,6,14" under [Environment]); 0 if it can't be read
+        static int MissionYear()
+        {
+            try
+            {
+                var ini = Singleton<SceneCreator>.Instance.MissionIni;
+                int y;
+                return ini != null && ini.doesKeyExist("Environment", "Date") && int.TryParse(ini.readValue("Environment", "Date", "", false).Split(',')[0].Trim(), out y) ? y : 0;
+            }
+            catch (Exception) { return 0; }
+        }
+
         // the squad comes into being behind the vehicle; its men are hidden and walk out to their places one after another
         static bool Unload(Ifv s)
         {
@@ -288,9 +310,10 @@ namespace StrfDismount
             }
             if (!ok) { s.Status = "No dry ground behind the vehicle to get out on."; Log.LogInfo(v.getUIDAndDisplayName() + ": " + s.Status); return false; }
             at._height = 0;
+            string squadId = SquadOf(sp);
             var om = Singleton<ObjectsManager>.Instance;
-            LandUnit u = om.createLandUnit("Variant1", "Default", sp.Squad, om._listOfAllObjects.Count + 1, Singleton<SceneCreator>.Instance.GeoCenterPosition, at, 0, Vector3.zero, v._taskforce, "", "", true);
-            if (u == null) { s.Status = "The game could not create " + sp.Squad + ". See LogOutput.log."; Log.LogError("createLandUnit returned nothing for " + sp.Squad); return false; }
+            LandUnit u = om.createLandUnit("Variant1", "Default", squadId, om._listOfAllObjects.Count + 1, Singleton<SceneCreator>.Instance.GeoCenterPosition, at, 0, Vector3.zero, v._taskforce, "", "", true);
+            if (u == null) { s.Status = "The game could not create " + squadId + ". See LogOutput.log."; Log.LogError("createLandUnit returned nothing for " + squadId); return false; }
             int men = s.Troops; s.Troops = 0; s.Squad = u;
             u._performAutoFlatten = false;
             if (v._crew != null && u._crew != null) u._crew.SetCrewSkill(v._crew.OverallSkill);
@@ -301,7 +324,7 @@ namespace StrfDismount
             var found = new Dictionary<string, Transform>();
             foreach (var t in u.GetComponentsInChildren<Transform>(true)) if (!found.ContainsKey(t.name)) found[t.name] = t;
             var squad = new List<Transform>();
-            for (int i = 1; i <= 12; i++) { Transform t; if (found.TryGetValue("swe_skgr_man" + i, out t)) squad.Add(t); }
+            for (int i = 1; i <= 12; i++) { Transform t; if (found.TryGetValue(Figures.PrefixOf(squadId) + i, out t)) squad.Add(t); }
             // the men nearest the vehicle's door get out last, so nobody runs through another
             var order = new List<Transform>(squad);
             Vector3 door = v.transform.TransformPoint(sp.Step / 68f);
@@ -324,7 +347,7 @@ namespace StrfDismount
                 Same(w);
             }
             if (s.Walkers.Count == 0) u._isMobileAndCanMove = true;
-            Log.LogInfo(v.getUIDAndDisplayName() + ": " + men + " men out to " + Text(at) + string.Format(CultureInfo.InvariantCulture, " ({0:0} m to starboard, {1:0} m ahead), {2} figures", spot.x, spot.y, s.Walkers.Count));
+            Log.LogInfo(v.getUIDAndDisplayName() + ": " + men + " men out (" + squadId + ") to " + Text(at) + string.Format(CultureInfo.InvariantCulture, " ({0:0} m to starboard, {1:0} m ahead), {2} figures", spot.x, spot.y, s.Walkers.Count));
             return true;
         }
 
@@ -364,7 +387,7 @@ namespace StrfDismount
                 if (dir.sqrMagnitude > 1e-12f) w.Face = Vector3.RotateTowards(w.Face, dir.normalized, 5f * dt, 0f);
                 if (w.Men != null)
                 {
-                    w.Men.Show(w.No, w.Gone < sill + 0.3f * (first - sill) ? Figures.Door(Mathf.Min(w.Gone, sill)) : w.Gone < first ? Figures.Jump : Figures.Run(w.Gone - first + w.No * 0.7f));
+                    w.Men.Show(w.No, w.Gone < sill + 0.3f * (first - sill) ? w.Men.Door(Mathf.Min(w.Gone, sill)) : w.Gone < first ? w.Men.Jump : w.Men.Run(w.Gone - first + w.No * 0.7f));
                     w.T.localScale = w.Scale * w.Men.Tall(w.No);
                     bent = 0;
                 }
@@ -432,17 +455,18 @@ namespace StrfDismount
     // (swe_skgr_run.bin, written by squad/build_swe.py), and changed back to his standing or kneeling one when he stops.
     internal class Figures
     {
-        const string Prefix = "swe_skgr_man", Data = "assets/swe_skgr/models/swe_skgr_run.bin";
-        static readonly string[] Units = { "swe_skgr7", "swe_skgr6" };
+        static readonly string[] Units = { "swe_skgr7", "swe_skgr6", "swe_skgr7_25", "swe_skgr6_25" };
+        static string Asset(string id) { return id.EndsWith("_25", StringComparison.Ordinal) ? "swe_skgr25" : "swe_skgr"; }
+        internal static string PrefixOf(string id) { return Asset(id) + "_man"; }
+        internal static string DataOf(string id) { return "assets/" + Asset(id) + "/models/" + Asset(id) + "_run.bin"; }
         const int Max = 12;
         class Kind { public Vector2[] UV; public int[][] Tris; public Vector3[][] P, N; public Mesh[][] M; public int[] FarV; public Vector2[] FarUV; }
-        static Kind[] kinds;
-        static int[] manKind; static float[] manTall;
-        static int runs; static float cycle = 1.8f;
-        static bool tried;
+        class Pics { public Kind[] Kinds; public int[] ManKind; public float[] ManTall; public int Runs; public float Cycle = 1.8f; }   // the pictures of one kind of soldier
+        static readonly Dictionary<string, Pics> read = new Dictionary<string, Pics>();      // null: looked for and not found
         static readonly Dictionary<LandUnit, Figures> all = new Dictionary<LandUnit, Figures>();
 
         LandUnit unit;
+        Pics pics;
         readonly Transform[] man = new Transform[Max];
         readonly MeshFilter[][] filter = new MeshFilter[Max][];
         readonly Mesh[][] rest = new Mesh[Max][];
@@ -455,26 +479,29 @@ namespace StrfDismount
         readonly List<MeshRenderer> whole = new List<MeshRenderer>();   // the squad as one or two meshes, for the greatest distance
         public bool Busy;
 
-        internal static int Jump { get { return runs + 2; } }
-        internal static int Door(float gone) { return runs + (gone % 0.74f < 0.37f ? 0 : 1); }
-        internal static int Run(float metres) { return (int)(Mathf.Repeat(metres / cycle, 1f) * runs) % runs; }
-        internal float Tall(int i) { return i < manTall.Length ? manTall[i] : 1f; }
+        internal int Jump { get { return pics.Runs + 2; } }
+        internal int Door(float gone) { return pics.Runs + (gone % 0.74f < 0.37f ? 0 : 1); }
+        internal int Run(float metres) { return (int)(Mathf.Repeat(metres / pics.Cycle, 1f) * pics.Runs) % pics.Runs; }
+        internal float Tall(int i) { return i < pics.ManTall.Length ? pics.ManTall[i] : 1f; }
         internal int Number(Transform t) { return Array.IndexOf(man, t); }
 
         internal static Figures Of(LandUnit u)
         {
-            if (u == null || u.IsDestroyed || u._obp == null || Array.IndexOf(Units, u._obp._objectIniName) < 0 || !Load()) return null;
+            if (u == null || u.IsDestroyed || u._obp == null || Array.IndexOf(Units, u._obp._objectIniName) < 0) return null;
             Figures f;
             if (all.TryGetValue(u, out f)) return f;
+            string id = u._obp._objectIniName;
+            var set = Load(DataOf(id));
+            if (set == null) return null;
             var found = new Dictionary<string, Transform>();
             foreach (var t in u.GetComponentsInChildren<Transform>(true)) if (!found.ContainsKey(t.name)) found[t.name] = t;
-            f = new Figures { unit = u };
+            f = new Figures { unit = u, pics = set };
             for (int i = 0; i < Max; i++)
             {
                 Transform t, q, q2, w;
                 f.pose[i] = -1;
                 f.arms[i] = new List<KeyValuePair<MeshFilter, Mesh>>();
-                if (i >= manKind.Length || !found.TryGetValue(Prefix + (i + 1), out t)) continue;
+                if (i >= set.ManKind.Length || !found.TryGetValue(PrefixOf(id) + (i + 1), out t)) continue;
                 found.TryGetValue(t.name + "_lod1", out q);
                 found.TryGetValue(t.name + "_lod2", out q2);
                 if (found.TryGetValue(t.name + "_lod3", out w) && w.GetComponent<MeshRenderer>() != null) { f.whole.Add(w.GetComponent<MeshRenderer>()); f.whole[f.whole.Count - 1].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; }
@@ -493,7 +520,7 @@ namespace StrfDismount
             if (i < 0 || i >= Max || pose[i] == p || filter[i] == null) return;
             if ((pose[i] < 0) != (p < 0)) foreach (var a in arms[i]) if (a.Key != null) a.Key.sharedMesh = p < 0 ? a.Value : null;
             pose[i] = p;
-            for (int l = 0; l < 3; l++) if (filter[i][l] != null) filter[i][l].sharedMesh = p < 0 ? rest[i][l] : Picture(kinds[manKind[i]], l, p) ?? rest[i][l];
+            for (int l = 0; l < 3; l++) if (filter[i][l] != null) filter[i][l].sharedMesh = p < 0 ? rest[i][l] : Picture(pics.Kinds[pics.ManKind[i]], l, p) ?? rest[i][l];
         }
 
         // a group of men on one collision box topples; the squad stays level on the ground under its middle and every man stands where he is
@@ -549,7 +576,7 @@ namespace StrfDismount
                 for (int i = 0; i < Max; i++)
                 {
                     if (f.man[i] == null) continue;
-                    f.Show(i, go ? Run(f.way + i * 0.7f) : -1);
+                    f.Show(i, go ? f.Run(f.way + i * 0.7f) : -1);
                     f.man[i].localScale = go ? f.scale[i] * f.Tall(i) : f.scale[i];
                     for (int l = 1; l < 3; l++) if (f.filter[i][l] != null) f.filter[i][l].transform.localScale = f.man[i].localScale;
                 }
@@ -580,23 +607,25 @@ namespace StrfDismount
             return k.M[lod][p] = m;
         }
 
-        static bool Load()
+        static Pics Load(string data)
         {
-            if (tried) return kinds != null;
-            tried = true;
+            Pics got;
+            if (read.TryGetValue(data, out got)) return got;
+            read[data] = null;
+            got = new Pics();
             string path = null;
-            try { path = Singleton<FileManager>.Instance.GetFile(Data); } catch (Exception) { }
+            try { path = Singleton<FileManager>.Instance.GetFile(data); } catch (Exception) { }
             foreach (var mod in new[] { "swe_ground_units/", "swe_armed_forces/" })
-                if (string.IsNullOrEmpty(path) || !File.Exists(path)) path = Path.Combine(Application.streamingAssetsPath, mod + Data);
-            if (!File.Exists(path)) { Plugin.Log.LogWarning(Data + " not found, the men move without running."); return false; }
+                if (string.IsNullOrEmpty(path) || !File.Exists(path)) path = Path.Combine(Application.streamingAssetsPath, mod + data);
+            if (!File.Exists(path)) { Plugin.Log.LogWarning(data + " not found, the men move without running."); return null; }
             try
             {
                 using (var b = new BinaryReader(new MemoryStream(File.ReadAllBytes(path))))
                 {
                     if (b.ReadInt32() != 0x32525153) throw new Exception("wrong file");
-                    int men = b.ReadInt32(), nk = b.ReadInt32(); runs = b.ReadInt32(); int np = b.ReadInt32(); cycle = b.ReadSingle();
-                    manKind = new int[men]; manTall = new float[men];
-                    for (int i = 0; i < men; i++) { manKind[i] = b.ReadInt32(); manTall[i] = b.ReadSingle(); }
+                    int men = b.ReadInt32(), nk = b.ReadInt32(); got.Runs = b.ReadInt32(); int np = b.ReadInt32(); got.Cycle = b.ReadSingle();
+                    got.ManKind = new int[men]; got.ManTall = new float[men];
+                    for (int i = 0; i < men; i++) { got.ManKind[i] = b.ReadInt32(); got.ManTall[i] = b.ReadSingle(); }
                     var list = new Kind[nk];
                     for (int j = 0; j < nk; j++)
                     {
@@ -620,12 +649,13 @@ namespace StrfDismount
                             for (int i = 0; i < k.FarV.Length; i++) k.FarV[i] = b.ReadUInt16();
                             for (int i = 0; i < k.FarV.Length; i++) k.FarUV[i] = new Vector2(b.ReadSingle(), b.ReadSingle());
                         }
-                    kinds = list;
+                    got.Kinds = list;
                 }
-                Plugin.Log.LogInfo("Running men loaded: " + manKind.Length + " men, " + kinds.Length + " kinds, " + runs + " pictures of the run");
+                Plugin.Log.LogInfo("Running men loaded from " + path + ": " + got.ManKind.Length + " men, " + got.Kinds.Length + " kinds, " + got.Runs + " pictures of the run");
+                read[data] = got;
+                return got;
             }
-            catch (Exception e) { kinds = null; Plugin.Log.LogWarning("Could not read " + path + ": " + e.Message); }
-            return kinds != null;
+            catch (Exception e) { Plugin.Log.LogWarning("Could not read " + path + ": " + e.Message); return null; }
         }
     }
 
@@ -683,8 +713,8 @@ namespace StrfDismount
     internal static class Diag
     {
         internal static bool On;
-        static readonly HashSet<string> Squads = new HashSet<string> { "swe_skgr7", "swe_skgr6", "swe_squad", "sov_squad" };
-        static readonly HashSet<string> Shooters = new HashSet<string> { "swe_skgr7", "swe_skgr6", "swe_squad", "sov_squad", "swe_strf9040b", "swe_strf9040c", "swe_pbv302" };
+        static readonly HashSet<string> Squads = new HashSet<string> { "swe_skgr7", "swe_skgr6", "swe_skgr7_25", "swe_skgr6_25", "swe_squad", "sov_squad" };
+        static readonly HashSet<string> Shooters = new HashSet<string> { "swe_skgr7", "swe_skgr6", "swe_skgr7_25", "swe_skgr6_25", "swe_squad", "sov_squad", "swe_strf9040b", "swe_strf9040c", "swe_pbv302" };
         static readonly FieldInfo fLaunch = AccessTools.Field(typeof(Blastzone), "_launchPlatform"), fPos = AccessTools.Field(typeof(Blastzone), "_blastPosition"),
             fProj = AccessTools.Field(typeof(Blastzone), "_projectile"), fAp = AccessTools.Field(typeof(Blastzone), "_ap"), fStart = AccessTools.Field(typeof(Projectile), "_startPosition");
         static int booms, passes, colls;
