@@ -99,6 +99,11 @@
 // 0.9.21: troops of the vehicle's own time. The BMP-1, BTR-D, BMD-1 and BMD-2 carry Soviet soldiers of about 1970 (sov_1970_squad, sov_1970_squad5), the BMP-2 and BMD-3 Russian ones of about
 //        2000 (rus_2000_squad, rus_2000_squad5), or those of 1970 in a mission before 1994. Where those soldiers are not switched on: sov_squad and sov_squad5 as before (Fit). A game saved
 //        with an older version keeps the men it had.
+// 0.9.22: the new Soviet and Russian soldiers in the Mi-6A. Three loadouts with the same load as "Assault" (six squads of eight, an SA-7 team and a ZU-23-2), each with its own men:
+//        "Assault1970" (sov_1970_squad), "Assault2000" (rus_2000_squad, or the 1970 men in a mission before 1994) and "AssaultModern" (rus_squad). Built in as
+//        sov_mi6/Assault1970=sov_1970_squad*8*6+wp_sa-7_launcher*3+sov_zu23*5 and the same for the other two. Where those soldiers are not switched on: sov_squad (Fit).
+//        The squads of 1970 and 2000 get their own names in the unit window.
+// 0.9.23: the same two loadouts for the Mi-24D: "Assault1970" (sov_1970_squad) and "Assault2000" (rus_2000_squad), one squad of eight, beside its "AssaultModern".
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -559,7 +564,7 @@ namespace Mi24aTroopLanding
         public float ClearM = 12f;
     }
 
-    [BepInPlugin(Id, "Helicopter Troop Landing", "0.9.21")]
+    [BepInPlugin(Id, "Helicopter Troop Landing", "0.9.23")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Id = "se.thomas.mi24atrooplanding";
@@ -600,7 +605,7 @@ namespace Mi24aTroopLanding
             if (AppDomain.CurrentDomain.GetData(Id) != null) { updateBroken = guiBroken = true; Log.LogInfo("Already running from another mod, this copy stays off."); return; }
             AppDomain.CurrentDomain.SetData(Id, "running");
             AppDomain.CurrentDomain.SetData(Id + ".squads", string.Join(",", Figures.Handled));
-            cTypes = Config.Bind("Landing", "Helicopters", "sov_mi24a=sov_squad*8", "Helicopter=land unit*men in it*number of units[+cargo unit*crew...], separated by commas. sov_mi24a=sov_squad*8, sov_mi4a=sov_squad*8*2, sov_mi6=sov_squad*8*6+wp_sa-7_launcher*3+sov_zu23*5, sov_mi8tv=sov_squad*8*3, sov_mi26=sov_squad*8*4, pol_mi2urn=sov_squad*8, sov_mi24d=sov_squad*8 and sov_mi24d/AssaultModern=rus_squad*8, usa_uh1d and usa_uh1h=us_cav_squad*8 are always there unless given here; other helicopters have no known doors. Cargo units only leave helicopters with a rear ramp (Mi-6A, Mi-26). Land vehicles are given the same way (swe_pbv302=swe_squad*8, sov_btr152, sov_btr152v, sov_btr152v1 and sov_btre152v=sov_squad*8*2 and sov_btr152k1=sov_squad*8 are always there).");
+            cTypes = Config.Bind("Landing", "Helicopters", "sov_mi24a=sov_squad*8", "Helicopter=land unit*men in it*number of units[+cargo unit*crew...], separated by commas. sov_mi24a=sov_squad*8, sov_mi4a=sov_squad*8*2, sov_mi6=sov_squad*8*6+wp_sa-7_launcher*3+sov_zu23*5, sov_mi8tv=sov_squad*8*3, sov_mi26=sov_squad*8*4, pol_mi2urn=sov_squad*8, sov_mi24d=sov_squad*8, sov_mi24d/AssaultModern=rus_squad*8, sov_mi24d/Assault1970=sov_1970_squad*8 and sov_mi24d/Assault2000=rus_2000_squad*8, sov_mi6/Assault1970, /Assault2000 and /AssaultModern (as sov_mi6 with sov_1970_squad, rus_2000_squad, rus_squad), usa_uh1d and usa_uh1h=us_cav_squad*8 are always there unless given here; other helicopters have no known doors. Cargo units only leave helicopters with a rear ramp (Mi-6A, Mi-26). Land vehicles are given the same way (swe_pbv302=swe_squad*8, sov_btr152, sov_btr152v, sov_btr152v1 and sov_btre152v=sov_squad*8*2 and sov_btr152k1=sov_squad*8 are always there).");
             cSlope = Config.Bind("Landing", "MaxSlopeDegrees", 8f, "Steepest ground to land on.");
             cSearch = Config.Bind("Landing", "SearchMetres", 600f, "If the chosen point is no good, look for open ground this far away.");
             cOut = Config.Bind("Troops", "AssembleMetres", 24f, "Where the squad gathers, measured from the middle of the helicopter.");
@@ -656,7 +661,11 @@ namespace Mi24aTroopLanding
             if (!Types.ContainsKey("pol_mi2urn")) Types["pol_mi2urn"] = new Load { Squad = "sov_squad", Men = 8, Squads = 1 };
             if (!Types.ContainsKey("sov_mi24d")) Types["sov_mi24d"] = new Load { Squad = "sov_squad", Men = 8, Squads = 1 };
             if (!Types.ContainsKey("sov_mi24d/AssaultModern")) Types["sov_mi24d/AssaultModern"] = new Load { Squad = "rus_squad", Men = 8, Squads = 1 };
+            if (!Types.ContainsKey("sov_mi24d/Assault1970")) Types["sov_mi24d/Assault1970"] = new Load { Squad = "sov_1970_squad", Men = 8, Squads = 1 };
+            if (!Types.ContainsKey("sov_mi24d/Assault2000")) Types["sov_mi24d/Assault2000"] = new Load { Squad = "rus_2000_squad", Men = 8, Squads = 1 };
             foreach (var id in new[] { "usa_uh1d", "usa_uh1h" }) if (!Types.ContainsKey(id)) Types[id] = new Load { Squad = "us_cav_squad", Men = 8, Squads = 1 };
+            foreach (var m in new[] { new[] { "Assault1970", "sov_1970_squad" }, new[] { "Assault2000", "rus_2000_squad" }, new[] { "AssaultModern", "rus_squad" } })
+                if (!Types.ContainsKey("sov_mi6/" + m[0])) Types["sov_mi6/" + m[0]] = new Load { Squad = m[1], Men = 8, Squads = 6, Cargo = new List<Item> { Cargo("wp_sa-7_launcher", 3), Cargo("sov_zu23", 5) } };
             if (!Types.ContainsKey("sov_mi6/AssaultBMD")) Types["sov_mi6/AssaultBMD"] = new Load { Squad = "sov_squad", Men = 8, Squads = 2, Cargo = new List<Item> { Cargo("sov_bmd1", 7) } };
             if (!Types.ContainsKey("sov_mi26/AssaultBMD")) Types["sov_mi26/AssaultBMD"] = new Load { Squad = "sov_squad", Men = 8, Squads = 2, Cargo = new List<Item> { Cargo("sov_bmd1", 7), Cargo("sov_bmd1", 7) } };
             if (!VTypes.ContainsKey("sov_bmd1")) VTypes["sov_bmd1"] = new Load { Squad = "sov_1970_squad5", Men = 5, Squads = 1 };
@@ -675,7 +684,7 @@ namespace Mi24aTroopLanding
             Patch(h, AccessTools.Method(typeof(LandUnit), "OnFixedUpdate"), nameof(Hooks.SquadPostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "WriteUnitData"), nameof(Hooks.WritePostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "LoadAdditionalUnitData"), nameof(Hooks.LoadPostfix));
-            Log.LogInfo("Helicopter Troop Landing 0.9.21 loaded. Helicopters: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ". Vehicles: " + string.Join(", ", new List<string>(VTypes.Keys).ToArray()));
+            Log.LogInfo("Helicopter Troop Landing 0.9.23 loaded. Helicopters: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ". Vehicles: " + string.Join(", ", new List<string>(VTypes.Keys).ToArray()));
         }
 
         static void Patch(Harmony h, MethodInfo m, string post)
@@ -752,6 +761,18 @@ namespace Mi24aTroopLanding
         // the loadout with troops: "Assault", or any name that starts with it
         internal static bool Assault(Helicopter h) { string v = h._obp._loadoutVariant; return v != null && v.StartsWith("Assault", StringComparison.OrdinalIgnoreCase); }
 
+        static string SquadName(string id)
+        {
+            switch (Figures.Whole(id))
+            {
+                case "rus_squad": return "Rifle squad (modern)";
+                case "rus_2000_squad": return "Rifle squad (2000)";
+                case "sov_1970_squad": return "Rifle squad (1970)";
+                case "us_cav_squad": return "Air cavalry squad";
+                default: return "Rifle squad";
+            }
+        }
+
         // a new helicopter gets its troops once; a saved one keeps what it had
         static void Seed(Heli s)
         {
@@ -763,7 +784,7 @@ namespace Mi24aTroopLanding
             {
                 int n = Mathf.Min(s.Men, room);
                 room -= n;
-                s.H.GroundCargoManifest.Add(new GroundCargoManifestEntry { GroundUnitId = s.Squad, DisplayName = s.Squad == "rus_squad" ? "Rifle squad (modern)" : s.Squad == "us_cav_squad" ? "Air cavalry squad" : "Rifle squad", Personnel = n });
+                s.H.GroundCargoManifest.Add(new GroundCargoManifestEntry { GroundUnitId = s.Squad, DisplayName = SquadName(s.Squad), Personnel = n });
                 s.H._obp.CurrentTransportedOnBoard.Value += n;
             }
             foreach (var c in s.Cargo)

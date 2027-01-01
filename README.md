@@ -5,7 +5,7 @@ To play, subscribe on the Workshop. You don't need anything from here.
 
 | Plugin | DLL | Version | What it does | Used in |
 |---|---|---|---|---|
-| [TroopLanding](TroopLanding) | `Mi24aTroopLanding.dll` | 0.9.21 | Helicopters land and let troops, guns and vehicles out. Armoured vehicles let their squads out. | My Soviet and Polish helicopters, Warsaw Pact Air Power, Desant, Swedish ground forces, Swedish Armed Forces |
+| [TroopLanding](TroopLanding) | `Mi24aTroopLanding.dll` | 0.9.23 | Helicopters land and let troops, guns and vehicles out. Armoured vehicles let their squads out. | My Soviet and Polish helicopters, Warsaw Pact Air Power, Desant, Swedish ground forces, Swedish Armed Forces |
 | [ModernSquads](ModernSquads) | `ModernSquads.dll` | 0.1.1 | Makes the men of a rifle squad run when it moves. | Desant |
 | [StrfDismount](StrfDismount) | `StrfDismount.dll` | 0.2.2 | The Strf 9040B and C open the rear door and let their squad out. | Swedish ground forces, Swedish Armed Forces |
 | [Paradrop](Paradrop) | `Paradrop.dll` | 0.7.4 | The Il-76 drops squads and vehicles by parachute or lands and unloads them. Ground units can take airfields. | Ilyushin Il-76 |
@@ -44,6 +44,7 @@ mono tests.exe
 ## Changes
 
 - **Paradrop 0.7.4** (1 January 2027): the rifle squads match the year of the mission (Soviet of about 1970, Russian of about 2000, modern Russian) when a mod with those soldiers is switched on.
+- **TroopLanding 0.9.22 and 0.9.23** (1 January 2027): the Mi-6A and the Mi-24D can carry the Soviet soldiers of about 1970 and the Russian ones of about 2000 (loadouts Assault1970 and Assault2000; the Mi-6A also AssaultModern).
 - **TroopLanding 0.9.20 and 0.9.21** (1 January 2027): BMD-4 and BMD-4M; vehicles carry soldiers of their own time.
 - **StrfDismount 0.2.2** (1 January 2027): fixes a fault in 0.2.0 and 0.2.1 that made shells from ships and aircraft burst about 50 m from the gun.
 
