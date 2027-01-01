@@ -110,6 +110,8 @@
 // 0.9.25: the new soldiers in the Mi-26. "Assault1970", "Assault2000" and "AssaultModern" carry four squads of one kind (sov_mi26/Assault1970=sov_1970_squad*8*4 and so on). The squads of
 //        its other loads ("Assault" and those with vehicles) are men of the mission's year (era_squad): sov_1970_squad before 1994, rus_2000_squad until 2017, rus_squad from 2018, as
 //        from the Il-76. Without those soldiers' files: sov_squad as before. A game saved with an older version lands the squads it had.
+// 0.9.27: the men of a team of six (and five) are found again when they leave a helicopter: their meshes carry the name of the whole squad (us_2000_squad_man1). In 0.9.26 none
+//        was found ("0 figures"), so the team from the MH-6 stood at its place at once instead of stepping off the benches. Now also a warning in the log when that happens.
 // 0.9.26: the MH-6 Little Bird (usa_mh6, mod usa_littlebird). Six men sit outside on two benches, three on each side, and step off on both sides at once. "Assault2000" carries
 //        us_2000_squad6, "Assault2025" us_2025_squad6: the first six men of us_2000_squad and us_2025_squad, same OBJ and run file, as the squads of five. A helicopter with
 //        several loads of men has a set of seated figures for each: mh6_man01_2000, mh6_man01_2025 and so on, the ending is that of the loadout "Assault...".
@@ -589,7 +591,7 @@ namespace Mi24aTroopLanding
         public float ClearM = 12f;
     }
 
-    [BepInPlugin(Id, "Helicopter Troop Landing", "0.9.26")]
+    [BepInPlugin(Id, "Helicopter Troop Landing", "0.9.27")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Id = "se.thomas.mi24atrooplanding";
@@ -720,7 +722,7 @@ namespace Mi24aTroopLanding
             Patch(h, AccessTools.Method(typeof(LandUnit), "OnFixedUpdate"), nameof(Hooks.SquadPostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "WriteUnitData"), nameof(Hooks.WritePostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "LoadAdditionalUnitData"), nameof(Hooks.LoadPostfix));
-            Log.LogInfo("Helicopter Troop Landing 0.9.26 loaded. Helicopters: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ". Vehicles: " + string.Join(", ", new List<string>(VTypes.Keys).ToArray()));
+            Log.LogInfo("Helicopter Troop Landing 0.9.27 loaded. Helicopters: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ". Vehicles: " + string.Join(", ", new List<string>(VTypes.Keys).ToArray()));
         }
 
         static void Patch(Harmony h, MethodInfo m, string post)
@@ -1247,7 +1249,7 @@ namespace Mi24aTroopLanding
             var found = new Dictionary<string, Transform>();
             foreach (var t in u.GetComponentsInChildren<Transform>(true)) if (!found.ContainsKey(t.name)) found[t.name] = t;
             var men8 = new List<Transform>();
-            for (int i = 1; i <= 16; i++) { Transform t; if (found.TryGetValue(s.Squad + "_man" + i, out t)) men8.Add(t); }
+            for (int i = 1; i <= 16; i++) { Transform t; if (found.TryGetValue(Figures.Man(s.Squad) + i, out t)) men8.Add(t); }
             // who uses which door: those with the places nearest the nose the door on the far side (they run round the nose), those furthest back the
             // tail end; a door is only used if the ground there and on the way is good
             var ways = new List<Exit>();
@@ -1300,7 +1302,7 @@ namespace Mi24aTroopLanding
             s.SeatsShown = -1;                                          // shown again by the count when all are out
             string by = "";
             for (int i = 0; i < ways.Count; i++) by += ", " + (ways[i].Side < 0 ? "port " : ways[i].Side > 0 ? "starboard " : "tail doors ") + used[i];
-            if (s.Walkers.Count == 0) u._isMobileAndCanMove = true;
+            if (s.Walkers.Count == 0) { u._isMobileAndCanMove = true; Log.LogWarning("No men named " + Figures.Man(s.Squad) + "1.. in " + s.Squad + ": they can't be shown walking."); }
             Log.LogInfo(h.getUIDAndDisplayName() + ": " + men + " men out at " + Text(at) + by + ", " + s.Walkers.Count + " figures");
             return true;
         }
@@ -1446,7 +1448,7 @@ namespace Mi24aTroopLanding
                 var figures = Figures.Of(u);
                 if (figures != null) figures.Busy = true;
                 var list = new List<Transform>();
-                for (int i = 1; i <= 16; i++) { Transform t; if (found.TryGetValue(s.Squad + "_man" + i, out t)) list.Add(t); }
+                for (int i = 1; i <= 16; i++) { Transform t; if (found.TryGetValue(Figures.Man(s.Squad) + i, out t)) list.Add(t); }
                 // the men whose places are furthest out go first, so that nobody runs through the squad
                 list.Sort((p, q) => Vector3.Dot(q.position - u.transform.position, right * side).CompareTo(Vector3.Dot(p.position - u.transform.position, right * side)));
                 float rx = side * r.RampX;
