@@ -1049,7 +1049,7 @@ namespace Paradrop
             internal Mesh Done(string name) { var m = new Mesh { name = name, hideFlags = HideFlags.DontUnloadUnusedAsset }; m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, u); m.SetTriangles(t, 0); m.RecalculateBounds(); m.RecalculateTangents(); return m; }
         }
 
-        // a dark opening on each side, 15 mm outside the painted doors, in the aircraft's own frame
+        // a dark opening on each side, 35 mm outside the painted doors, in the aircraft's own frame
         static Mesh doorway;
         internal static Mesh Doorway(Bay b)
         {
@@ -1058,7 +1058,7 @@ namespace Paradrop
             for (int side = -1; side <= 1; side += 2)
                 for (int i = 2; i < b.Skin.Length; i += 2)
                 {
-                    float x0 = side * (b.Skin[i - 1] + 0.015f), x1 = side * (b.Skin[i + 1] + 0.015f), y0 = b.Skin[i - 2], y1 = b.Skin[i];
+                    float x0 = side * (b.Skin[i - 1] + 0.035f), x1 = side * (b.Skin[i + 1] + 0.035f), y0 = b.Skin[i - 2], y1 = b.Skin[i];
                     k.Quad(new Vector3(x0, y0, b.DoorBack), new Vector3(x1, y1, b.DoorBack), new Vector3(x1, y1, b.DoorFront), new Vector3(x0, y0, b.DoorFront), 6, true);
                 }
             return doorway = k.Done("paradrop_doorway");
