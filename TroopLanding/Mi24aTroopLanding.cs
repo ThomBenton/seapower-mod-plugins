@@ -110,6 +110,9 @@
 // 0.9.25: the new soldiers in the Mi-26. "Assault1970", "Assault2000" and "AssaultModern" carry four squads of one kind (sov_mi26/Assault1970=sov_1970_squad*8*4 and so on). The squads of
 //        its other loads ("Assault" and those with vehicles) are men of the mission's year (era_squad): sov_1970_squad before 1994, rus_2000_squad until 2017, rus_squad from 2018, as
 //        from the Il-76. Without those soldiers' files: sov_squad as before. A game saved with an older version lands the squads it had.
+// 0.9.26: the MH-6 Little Bird (usa_mh6, mod usa_littlebird). Six men sit outside on two benches, three on each side, and step off on both sides at once. "Assault2000" carries
+//        us_2000_squad6, "Assault2025" us_2025_squad6: the first six men of us_2000_squad and us_2025_squad, same OBJ and run file, as the squads of five. A helicopter with
+//        several loads of men has a set of seated figures for each: mh6_man01_2000, mh6_man01_2025 and so on, the ending is that of the loadout "Assault...".
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -546,7 +549,23 @@ namespace Mi24aTroopLanding
                 Round = new[] { new Vector2(2.7f, 2.9f), new Vector2(2.5f, 5.4f), new Vector2(1.2f, 6.6f), new Vector2(-1.2f, 6.8f) }, Ground = new Vector2(5f, 1.1f)
             };
         }
-        internal static Layout Of(string id) { return id == "usa_uh1d" || id == "usa_uh1h" ? Uh1 : id == "sov_mi24a" ? Mi24a : id == "sov_mi4a" ? Mi4a : id == "sov_mi6" ? Mi6 : id == "sov_mi8tv" ? Mi8tv : id == "sov_mi26" ? Mi26 : id == "pol_mi2urn" ? Mi2 : id == "sov_mi24d" ? Mi24d : null; }
+        // MH-6 Little Bird: a bench outside each door (top 0.735 m above the ground, middle 0.905 m out, z -0.8 to 0.98 m), three men on each, feet 0.25 m above the ground.
+        // They slide off and step down past the skid (1.0 m out). Skids bear from z -0.56 to 1.69 m. Nothing opens.
+        static readonly Layout Mh6 = new Layout
+        {
+            Doors = new string[0], Open = new Vector3[0], Seconds = 0.5f, Zone = 10f, Seated = "mh6_man",
+            Gear = false, Fast = 60f, Nose = 1.60f, Main = -0.50f, Track = 1.00f,
+            Exits = new[] { Mh6Bench(-1), Mh6Bench(1) }
+        };
+        static Exit Mh6Bench(int side)
+        {
+            return new Exit
+            {
+                Side = side, In = new Vector3(1.10f, 0.30f, 0.09f), Edge = new Vector3(1.28f, 0.20f, 0.09f), Step = new Vector3(1.70f, 0, 0.09f), Files = new[] { 0.60f, 0f, -0.60f },
+                Round = new[] { new Vector2(2.4f, 2.2f), new Vector2(2.1f, 3.5f), new Vector2(1.0f, 4.2f), new Vector2(-1.0f, 4.4f) }, Ground = new Vector2(4.5f, 0.1f)
+            };
+        }
+        internal static Layout Of(string id) { return id == "usa_mh6" ? Mh6 : id == "usa_uh1d" || id == "usa_uh1h" ? Uh1 : id == "sov_mi24a" ? Mi24a : id == "sov_mi4a" ? Mi4a : id == "sov_mi6" ? Mi6 : id == "sov_mi8tv" ? Mi8tv : id == "sov_mi26" ? Mi26 : id == "pol_mi2urn" ? Mi2 : id == "sov_mi24d" ? Mi24d : null; }
     }
 
     // one man on his way from the cabin door to his place in the squad
@@ -570,7 +589,7 @@ namespace Mi24aTroopLanding
         public float ClearM = 12f;
     }
 
-    [BepInPlugin(Id, "Helicopter Troop Landing", "0.9.25")]
+    [BepInPlugin(Id, "Helicopter Troop Landing", "0.9.26")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Id = "se.thomas.mi24atrooplanding";
@@ -672,6 +691,8 @@ namespace Mi24aTroopLanding
             if (!Types.ContainsKey("sov_mi24d/Assault1970")) Types["sov_mi24d/Assault1970"] = new Load { Squad = "sov_1970_squad", Men = 8, Squads = 1 };
             if (!Types.ContainsKey("sov_mi24d/Assault2000")) Types["sov_mi24d/Assault2000"] = new Load { Squad = "rus_2000_squad", Men = 8, Squads = 1 };
             foreach (var id in new[] { "usa_uh1d", "usa_uh1h" }) if (!Types.ContainsKey(id)) Types[id] = new Load { Squad = "us_cav_squad", Men = 8, Squads = 1 };
+            if (!Types.ContainsKey("usa_mh6")) Types["usa_mh6"] = new Load { Squad = "us_2000_squad6", Men = 6, Squads = 1 };
+            if (!Types.ContainsKey("usa_mh6/Assault2025")) Types["usa_mh6/Assault2025"] = new Load { Squad = "us_2025_squad6", Men = 6, Squads = 1 };
             foreach (var m in new[] { new[] { "Assault1970", "sov_1970_squad" }, new[] { "Assault2000", "rus_2000_squad" }, new[] { "AssaultModern", "rus_squad" } })
                 if (!Types.ContainsKey("sov_mi6/" + m[0])) Types["sov_mi6/" + m[0]] = new Load { Squad = m[1], Men = 8, Squads = 6, Cargo = new List<Item> { Cargo("wp_sa-7_launcher", 3), Cargo("sov_zu23", 5) } };
             if (!Types.ContainsKey("sov_mi6/AssaultBMD")) Types["sov_mi6/AssaultBMD"] = new Load { Squad = "sov_squad", Men = 8, Squads = 2, Cargo = new List<Item> { Cargo("sov_bmd1", 7) } };
@@ -699,7 +720,7 @@ namespace Mi24aTroopLanding
             Patch(h, AccessTools.Method(typeof(LandUnit), "OnFixedUpdate"), nameof(Hooks.SquadPostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "WriteUnitData"), nameof(Hooks.WritePostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "LoadAdditionalUnitData"), nameof(Hooks.LoadPostfix));
-            Log.LogInfo("Helicopter Troop Landing 0.9.25 loaded. Helicopters: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ". Vehicles: " + string.Join(", ", new List<string>(VTypes.Keys).ToArray()));
+            Log.LogInfo("Helicopter Troop Landing 0.9.26 loaded. Helicopters: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ". Vehicles: " + string.Join(", ", new List<string>(VTypes.Keys).ToArray()));
         }
 
         static void Patch(Harmony h, MethodInfo m, string post)
@@ -786,6 +807,8 @@ namespace Mi24aTroopLanding
                 case "rus_2000_squad": return "Rifle squad (2000)";
                 case "sov_1970_squad": return "Rifle squad (1970)";
                 case "us_cav_squad": return "Air cavalry squad";
+                case "us_2000_squad": return "Special operations team (2000)";
+                case "us_2025_squad": return "Special operations team (2025)";
                 default: return "Rifle squad";
             }
         }
@@ -2098,9 +2121,11 @@ namespace Mi24aTroopLanding
             var found = new Dictionary<string, Transform>();
             foreach (var t in s.H.GetComponentsInChildren<Transform>(true)) if (!found.ContainsKey(t.name)) found[t.name] = t;
             s.Seats = new List<Transform[]>();
+            string load = s.H._obp != null ? s.H._obp._loadoutVariant ?? "" : "", end = Assault(s.H) && load.Length > 7 ? "_" + load.Substring(7) : "";
+            if (!found.ContainsKey(s.L.Seated + "01" + end)) end = "";      // one set of figures for every load
             for (int i = 1; i < 100; i++)
             {
-                Transform t; string n = s.L.Seated + i.ToString("00");
+                Transform t; string n = s.L.Seated + i.ToString("00") + end;
                 if (!found.TryGetValue(n, out t)) break;
                 var set = new List<Transform> { t };
                 foreach (var lod in new[] { "_lod1", "_lod2" }) { Transform q; if (found.TryGetValue(n + lod, out q)) set.Add(q); }
@@ -2303,9 +2328,9 @@ namespace Mi24aTroopLanding
     // (sov_squad_run.bin, written by squad2/build.py), and changed back to his standing or kneeling one when he stops.
     internal class Figures
     {
-        internal static readonly string[] Handled = { "sov_squad", "swe_squad", "sov_squad5", "rus_squad", "us_cav_squad", "rus_squad5", "sov_1970_squad", "sov_1970_squad5", "rus_2000_squad", "rus_2000_squad5" };
+        internal static readonly string[] Handled = { "sov_squad", "swe_squad", "sov_squad5", "rus_squad", "us_cav_squad", "rus_squad5", "sov_1970_squad", "sov_1970_squad5", "rus_2000_squad", "rus_2000_squad5", "us_2000_squad6", "us_2025_squad6" };
         internal static bool IsSquad(string id) { return Array.IndexOf(Handled, id) >= 0; }
-        internal static string Whole(string id) { return id.EndsWith("_squad5", StringComparison.Ordinal) ? id.Substring(0, id.Length - 1) : id; }     // five men of a squad of eight
+        internal static string Whole(string id) { return id.EndsWith("_squad5", StringComparison.Ordinal) || id.EndsWith("_squad6", StringComparison.Ordinal) ? id.Substring(0, id.Length - 1) : id; }     // five or six men of a squad of eight
         internal static string Man(string id) { return Whole(id) + "_man"; }     // the men's meshes are named after the squad whose OBJ they come from
         static readonly string[] Data = { "assets/sov_squad/models/sov_squad_run.bin", "assets/swe_squad/models/swe_squad_run.bin" };
         class Kind { public Vector2[] UV; public int[][] Tris; public Vector3[][] P, N; public Mesh[][] M; public int[] FarV; public Vector2[] FarUV; }

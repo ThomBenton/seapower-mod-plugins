@@ -5,7 +5,7 @@ To play, subscribe on the Workshop. You don't need anything from here.
 
 | Plugin | DLL | Version | What it does | Used in |
 |---|---|---|---|---|
-| [TroopLanding](TroopLanding) | `Mi24aTroopLanding.dll` | 0.9.25 | Helicopters land and let troops, guns and vehicles out. Armoured vehicles let their squads out. | My Soviet and Polish helicopters, Warsaw Pact Air Power, Desant, Swedish ground forces, Swedish Armed Forces |
+| [TroopLanding](TroopLanding) | `Mi24aTroopLanding.dll` | 0.9.26 | Helicopters land and let troops, guns and vehicles out. Armoured vehicles let their squads out. | My Soviet and Polish helicopters, Warsaw Pact Air Power, Desant, Swedish ground forces, Swedish Armed Forces |
 | [ModernSquads](ModernSquads) | `ModernSquads.dll` | 0.1.1 | Makes the men of a rifle squad run when it moves. | Desant |
 | [StrfDismount](StrfDismount) | `StrfDismount.dll` | 0.3.0 | The Strf 9040B and C open the rear door and let their squad out. | Swedish ground forces, Swedish Armed Forces |
 | [Paradrop](Paradrop) | `Paradrop.dll` | 0.8.0 | The Il-76 drops squads and vehicles by parachute or lands and unloads them. Ground units can take airfields. | Ilyushin Il-76 |
@@ -45,6 +45,7 @@ mono tests.exe
 
 - **Paradrop 0.8.0** (1 January 2027): three BMD-4 or two BMD-4M by parachute, two BMD-4M with two squads to land with; the squads with an anti-aircraft gunner match the year of the mission as well (SA-7 before 1994, Igla after that).
 - **StrfDismount 0.3.0** (1 January 2027): in missions from 2025 on, the Strf 9040B and C carry soldiers of 2025 instead of those of about 2000.
+- **TroopLanding 0.9.26** (1 January 2027): the MH-6 Little Bird. Six men sit outside on two benches and step off on both sides; teams of six from the US squads of 2000 and 2025.
 - **TroopLanding 0.9.25** (1 January 2027): every load of the Mi-26 carries soldiers of the mission's year (Soviet of about 1970, Russian of about 2000, modern Russian).
 - **TroopLanding 0.9.24** (1 January 2027): the loadouts with Soviet soldiers of about 1970, Russian ones of about 2000 and modern Russian ones work in all the helicopters.
 - **Paradrop 0.7.4** (1 January 2027): the rifle squads match the year of the mission (Soviet of about 1970, Russian of about 2000, modern Russian) when a mod with those soldiers is switched on.
