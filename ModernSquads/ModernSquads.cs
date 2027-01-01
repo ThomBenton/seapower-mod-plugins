@@ -5,6 +5,7 @@
 // 0.2.0: small arms against squads (class SmallArms). The game gives every hit at least 0.5 points of damage and every bullet fired from an aircraft or helicopter at a mobile land unit
 // at least 2, whatever its power; a squad has 4, so eight rifle bullets (two from a door gun) killed eight men. Here bullets up to 14.5 mm do the damage of their own power to a squad.
 // Shells, grenades, missiles and cannon from 20 mm are as before, and so are vehicles.
+// 0.3.0: a destroyed squad disappears when its fire has died down (class Fallen), instead of standing there for the rest of the mission.
 // The class Figures is the one of the Helicopter Troop Landing plugin 0.9.12, without the helicopters. Own code.
 using System;
 using System.Collections.Generic;
@@ -20,7 +21,7 @@ using SeaPower;
 
 namespace ModernSquads
 {
-    [BepInPlugin(Id, "Modern Squads", "0.2.0")]
+    [BepInPlugin(Id, "Modern Squads", "0.3.0")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Id = "se.thomas.modernsquads";
@@ -38,7 +39,8 @@ namespace ModernSquads
             if (m == null) Log.LogError("LandUnit.OnFixedUpdate not found (new game version?)");
             else new Harmony(Id).Patch(m, null, new HarmonyMethod(typeof(Plugin), nameof(Fixed)));
             SmallArms.Start(Config);
-            Log.LogInfo("Modern Squads 0.2.0 loaded.");
+            Fallen.Start(Config);
+            Log.LogInfo("Modern Squads 0.3.0 loaded.");
         }
 
         public static void Fixed(LandUnit __instance)
@@ -54,7 +56,7 @@ namespace ModernSquads
             try
             {
                 if (!(Singleton<SceneCreator>.InstanceExists() && Singleton<ObjectsManager>.InstanceExists()
-                && Singleton<RenderPosition>.InstanceExists() && Singleton<SceneCreator>.Instance.IsLoadingDone)) { Figures.Prune(); return; }
+                && Singleton<RenderPosition>.InstanceExists() && Singleton<SceneCreator>.Instance.IsLoadingDone)) { Figures.Prune(); Fallen.Clear(); return; }
                 if (GameTime.IsPaused()) return;
                 double now = GameTime.missionElapsedTime;
                 if (now >= next - 10 && now < next) return;      // once a second; the clock starts again in every mission
@@ -111,7 +113,7 @@ namespace ModernSquads
         }
 
         // rus_squad, sov_squad5, us_2000_squad6, swe_skgr7_25 ...
-        static LandUnit Squad(ObjectBase o)
+        internal static LandUnit Squad(ObjectBase o)
         {
             var u = o as LandUnit;
             if (u == null || u._obp == null) return null;
@@ -171,6 +173,92 @@ namespace ModernSquads
         }
 
         static void Stop(Exception e) { broken = true; now = null; Plugin.Log.LogError("Small arms switched off after an error: " + e); }
+    }
+
+    // A destroyed land unit keeps its model. The game lets its fires burn for 300 s of game time and then die down over about 30 s (LandUnit.CleanupFireEffects, 0.9.3, called every frame
+    // for a destroyed land unit). That suits a burnt-out vehicle, but the men of a squad have no other model than the living one. Here they are no longer drawn when the fire is going out.
+    // Only the drawing and the hit boxes are switched off: the unit itself stays, so losses, points, triggers and saved games are as before.
+    internal static class Fallen
+    {
+        static ConfigEntry<bool> on;
+        static ConfigEntry<float> wait;
+        static ConfigEntry<string> more;
+        static string moreRead; static string[] moreIds = new string[0];
+        static FieldInfo fFires;
+        static bool broken;
+        class Gone { public bool Ours, Hidden; public Renderer[] Parts; public float Again; }
+        static readonly Dictionary<LandUnit, Gone> all = new Dictionary<LandUnit, Gone>();
+
+        internal static void Start(ConfigFile c)
+        {
+            on = c.Bind("Fallen", "Disappear", true, "A destroyed squad disappears when its fire has died down. Off: the men stay standing, as the game has it.");
+            wait = c.Bind("Fallen", "SecondsUntilGone", 310f, new ConfigDescription("Game seconds from the loss of the squad until it disappears. The game's fire burns for 300 s and is out at about 330 s.", new AcceptableValueRange<float>(1f, 36000f)));
+            more = c.Bind("Fallen", "AlsoTheseUnits", "wp_sa-7_launcher", "Other land units of soldiers that disappear the same way, by file name without .ini, with commas between. All units named ..._squad and ..._skgr6, _skgr7 are included already.");
+            try
+            {
+                var m = AccessTools.Method(typeof(LandUnit), "CleanupFireEffects");
+                fFires = AccessTools.Field(typeof(LandUnit), "_fires");
+                if (m == null) { Plugin.Log.LogWarning("Fallen squads: LandUnit.CleanupFireEffects not found (new game version?), they stay standing."); return; }
+                new Harmony(Plugin.Id + ".fallen").Patch(m, null, new HarmonyMethod(typeof(Fallen), nameof(Burning)));
+                Plugin.Log.LogInfo("Fallen squads disappear " + wait.Value.ToString("0", CultureInfo.InvariantCulture) + " s after their loss" + (on.Value ? "." : " (switched off)."));
+            }
+            catch (Exception e) { broken = true; Plugin.Log.LogError("Fallen squads stay standing: " + e); }
+        }
+
+        internal static void Clear() { if (all.Count > 0) all.Clear(); }
+
+        static bool IsOurs(LandUnit u)
+        {
+            if (SmallArms.Squad(u) != null) return true;
+            if (u._obp == null || string.IsNullOrEmpty(u._obp._objectIniName)) return false;
+            if (moreRead != more.Value) { moreRead = more.Value; moreIds = Array.ConvertAll((moreRead ?? "").Split(','), x => x.Trim()); }
+            return Array.IndexOf(moreIds, u._obp._objectIniName) >= 0;
+        }
+
+        // every frame, for every destroyed land unit
+        public static void Burning(LandUnit __instance)
+        {
+            if (broken || !on.Value) return;
+            try
+            {
+                Gone g;
+                if (!all.TryGetValue(__instance, out g)) all[__instance] = g = new Gone { Ours = IsOurs(__instance) };
+                if (!g.Ours) return;
+                if (g.Hidden)
+                {
+                    // the game's replay gives back what it found when it began, so a squad that went away during one is hidden once more
+                    if (Time.unscaledTime >= g.Again) { g.Again = Time.unscaledTime + 2f; Draw(g); }
+                    return;
+                }
+                if (!__instance.IsDestroyed) return;
+                double gone = GameTime.missionElapsedTime - __instance._destructionTime;
+                if (gone < wait.Value && !(__instance._destroyedInSave && gone > 2 && NoFire(__instance))) return;
+                Hide(__instance, g);
+                Plugin.Log.LogInfo(__instance.getUIDAndDisplayName() + " is gone, " + gone.ToString("0", CultureInfo.InvariantCulture) + " s after its loss (" + g.Parts.Length + " parts)");
+            }
+            catch (Exception e) { broken = true; Plugin.Log.LogError("Fallen squads stay standing after an error: " + e); }
+        }
+
+        // lost before the game was saved, and loaded without a fire: the clock of the loss starts again at loading, so it isn't waited for
+        static bool NoFire(LandUnit u)
+        {
+            var f = fFires == null ? null : fFires.GetValue(u) as System.Collections.ICollection;
+            return f != null && f.Count == 0;
+        }
+
+        static void Hide(LandUnit u, Gone g)
+        {
+            var parts = new List<Renderer>();
+            foreach (var r in u.GetComponentsInChildren<Renderer>(true))
+                if ((r is MeshRenderer || r is SkinnedMeshRenderer) && r.GetComponentInParent<ParticleSystem>() == null) parts.Add(r);      // not what is left of the smoke
+            g.Parts = parts.ToArray(); g.Hidden = true; g.Again = Time.unscaledTime + 2f;
+            Draw(g);
+            var body = u.GetComponent<Rigidbody>();
+            if (body != null) body.isKinematic = true;          // a unit that can't move is let go by the game when destroyed; without hit boxes it would fall through the ground
+            foreach (var c in u.GetComponentsInChildren<Collider>(true)) c.enabled = false;      // shells aren't stopped by men who are not there
+        }
+
+        static void Draw(Gone g) { foreach (var r in g.Parts) if (r != null && !r.forceRenderingOff) r.forceRenderingOff = true; }
     }
 
     // the eight figures of one squad. The game only knows fixed models; here a man's mesh is changed for the next picture of a run as he moves
