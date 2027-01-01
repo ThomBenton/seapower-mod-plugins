@@ -1,0 +1,11 @@
+{
+  "campaigns": {
+    "garbo.garbo_1992": {
+      "endUtc": "1992-09-22T22:00:00Z",
+      "margin": 10,
+      "note": "Operation Garbo ends, 22 September 1992 at 24.00 Swedish time",
+      "aiFleets": ["finnish_navy"],
+      "aiNations": ["Finland"]
+    }
+  }
+}

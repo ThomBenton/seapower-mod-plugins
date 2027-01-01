@@ -68,7 +68,7 @@ namespace StrfDismount
         public bool Started, Done;
     }
 
-    [BepInPlugin(Id, "Strf 90 Dismount", "0.2.1")]
+    [BepInPlugin(Id, "Strf 90 Dismount", "0.2.2")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Id = "se.thomas.strfdismount";
@@ -104,7 +104,7 @@ namespace StrfDismount
             if (mv != null && cShellFix.Value) h.Patch(mv, new HarmonyMethod(typeof(ShellFix), nameof(ShellFix.Pre)));
             Diag.On = cDiag.Value;
             if (Diag.On) PatchDiag(h);
-            Log.LogInfo("Strf 90 Dismount 0.2.1 loaded: swe_strf9040b (7 men), swe_strf9040c (6 men); land-unit shells pass other shells: " + (mv != null && cShellFix.Value) + "; diagnostics " + (Diag.On ? "ON" : "off"));
+            Log.LogInfo("Strf 90 Dismount 0.2.2 loaded: swe_strf9040b (7 men), swe_strf9040c (6 men); land-unit shells pass other shells: " + (mv != null && cShellFix.Value) + "; diagnostics " + (Diag.On ? "ON" : "off"));
         }
 
         // the 0.1.x diagnostics (LogOutput.log): hits on squads, bursts, shell passes and collisions. Off unless Diagnostics=true.
@@ -634,11 +634,14 @@ namespace StrfDismount
     // A fired round is a pooled "Shell(Clone)" object under the Scene Manager with a collider on layer 0. Other rounds' contact
     // sweeps (layer mask -131073) hit that collider, and the own-launcher check (same transform root) does not cover it, so a
     // round could burst on another round in flight (30 Dec 2026: Grg m/86 of Skyttegrupp (6) hit 'Shell(Clone)' 15.6 m out).
-    // Rounds of land units get their colliders switched off; rounds of ships and aircraft are left exactly as they are.
-    // Set on every move, so a pooled object that is reused by a ship's gun gets its colliders back.
+    // Rounds of land units get their colliders switched off while they fly. Rounds of ships and aircraft are never touched: a round
+    // reused by one of them only gets back the state it had before this fix changed it.
+    // (0.2.2, 1 Jan 2027) 0.2.0 and 0.2.1 switched every collider ON for ships' and aircraft's rounds. The game keeps the round's own
+    // 'colliders' sphere and its 'ProximityRadius' sphere OFF on purpose, so every such shell hit itself as its fuze armed, 50 m out.
     internal static class ShellFix
     {
-        static readonly Dictionary<int, Collider[]> cache = new Dictionary<int, Collider[]>();
+        internal sealed class Changed { public Collider[] Cols; public bool[] Was; }
+        internal static readonly Dictionary<GameObject, Changed> off = new Dictionary<GameObject, Changed>();
         static bool broken;
         public static void Pre(Projectile __instance)
         {
@@ -647,12 +650,33 @@ namespace StrfDismount
             {
                 var go = __instance._projectileInstance == null ? null : __instance._projectileInstance._object;
                 if (go == null) return;
-                int id = go.GetInstanceID();
-                if (!cache.TryGetValue(id, out var cols)) { cols = go.GetComponentsInChildren<Collider>(true); if (cache.Count > 4000) cache.Clear(); cache[id] = cols; }
-                bool on = !(__instance._launchPlatform is LandUnit);
-                for (int i = 0; i < cols.Length; i++) if (cols[i] != null && cols[i].enabled != on) cols[i].enabled = on;
+                bool land = __instance._launchPlatform is LandUnit;
+                if (!land && off.Count == 0) return;
+                Changed c;
+                bool known = off.TryGetValue(go, out c);
+                if (land && !known)
+                {
+                    c = new Changed { Cols = go.GetComponentsInChildren<Collider>(true) };
+                    c.Was = new bool[c.Cols.Length];
+                    for (int i = 0; i < c.Cols.Length; i++) { c.Was[i] = c.Cols[i].enabled; c.Cols[i].enabled = false; }
+                    if (off.Count > 4000) Forget();
+                    off[go] = c;
+                }
+                else if (!land && known)
+                {
+                    for (int i = 0; i < c.Cols.Length; i++) if (c.Cols[i] != null) c.Cols[i].enabled = c.Was[i];
+                    off.Remove(go);
+                }
             }
             catch (Exception e) { broken = true; Plugin.Log.LogError("Shell fix disabled after error: " + e); }
+        }
+
+        // rounds the game has destroyed (a new battle)
+        static void Forget()
+        {
+            var gone = new List<GameObject>();
+            foreach (var g in off.Keys) if (g == null) gone.Add(g);
+            foreach (var g in gone) off.Remove(g);
         }
     }
 

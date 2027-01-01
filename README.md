@@ -7,12 +7,14 @@ To play, subscribe on the Workshop. You don't need anything from here.
 |---|---|---|---|---|
 | [TroopLanding](TroopLanding) | `Mi24aTroopLanding.dll` | 0.9.19 | Helicopters land and let troops, guns and vehicles out. Armoured vehicles let their squads out. | My Soviet and Polish helicopters, Warsaw Pact Air Power, Desant, Swedish ground forces, Swedish Armed Forces |
 | [ModernSquads](ModernSquads) | `ModernSquads.dll` | 0.1.1 | Makes the men of a rifle squad run when it moves. | Desant |
-| [StrfDismount](StrfDismount) | `StrfDismount.dll` | 0.2.1 | The Strf 9040B and C open the rear door and let their squad out. | Swedish ground forces, Swedish Armed Forces |
+| [StrfDismount](StrfDismount) | `StrfDismount.dll` | 0.2.2 | The Strf 9040B and C open the rear door and let their squad out. | Swedish ground forces, Swedish Armed Forces |
 | [Paradrop](Paradrop) | `Paradrop.dll` | 0.7.3 | The Il-76 drops squads and vehicles by parachute or lands and unloads them. Ground units can take airfields. | Ilyushin Il-76 |
+| [GarboEndDate](GarboEndDate) | `CampaignEndDate.dll` | 0.2.1 | Ends a Dynamic Campaign Mod campaign on a set date and counts the war will. Hands chosen fleets and bases to the AI. | Operation Garbo 1992 (in testing, not on the Workshop) |
+| [DcmHelicopters](DcmHelicopters) | `DcmHelicopters.dll` | 0.1.0 | Lets helicopters with a base on land load as helicopters in Dynamic Campaign Mod battles. | Operation Garbo 1992 (in testing, not on the Workshop) |
 
 A mod on the Workshop can have an older version than the one here. Each version that is uploaded gets a release tag in this repository.
 
-The plugins are ordinary BepInEx 5 plugins, started by the mod loader Keel. They change the running game only. They do not change game files and contain no code that uses the network, starts programs or writes files of its own. BepInEx keeps the settings in `BepInEx/config`. One block in `Paradrop.cs`, between `#if TEST` and `#endif`, writes model files for tests. It is not compiled into the DLL.
+The plugins are ordinary BepInEx 5 plugins, started by the mod loader Keel. They change the running game only. They do not change game files and contain no code that uses the network, starts programs or writes files of its own, with one exception: `DcmHelicopters` corrects the battle file that the Dynamic Campaign Mod has just written in its own folder. BepInEx keeps the settings in `BepInEx/config`. One block in `Paradrop.cs`, between `#if TEST` and `#endif`, writes model files for tests. It is not compiled into the DLL.
 
 ## Build and check
 
@@ -22,6 +24,7 @@ You need:
 - A folder with the reference DLLs, copied from your own game. They belong to their owners and are not in this repository:
   - everything in `Sea Power_Data/Managed` (game version 0.9.3)
   - `BepInEx.dll` and `0Harmony.dll` from `BepInEx/core` (BepInEx 5.4.23.2)
+  - `AnchorChain.dll`, only for `GarboEndDate` and `DcmHelicopters`
 
 ```
 sh build.sh <folder with the reference DLLs>            # all plugins
@@ -38,8 +41,12 @@ mcs -out:tests.exe DropMath.cs DropTests.cs
 mono tests.exe
 ```
 
+## Changes
+
+- **StrfDismount 0.2.2** (1 January 2027): fixes a fault in 0.2.0 and 0.2.1 that made shells from ships and aircraft burst about 50 m from the gun.
+
 ## Credits and rights
 
-Own work, built with Claude (Anthropic), written against the game's own code. Sea Power is made by Triassic Games. This is not an official project.
+Own work, built with Claude (Anthropic), written against the game's own code. Sea Power is made by Triassic Games. The Dynamic Campaign Mod is made by Bungalow. This is not an official project.
 
 The source is public so that it can be read and checked. All rights reserved, see [LICENSE.txt](LICENSE.txt).
