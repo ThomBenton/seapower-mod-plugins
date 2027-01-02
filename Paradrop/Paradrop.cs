@@ -31,6 +31,8 @@
 // 0.11.0: landing loads can be written in the mods' own files (Written.cs): another mod can give the Il-76 a loadout with its own vehicle, without a new plugin.
 // 0.11.1: landings: vehicles drive round troops and vehicles that stand on the field already, such as those of the aircraft before, and men walk round the vehicles.
 // 0.12.0: parachute loads can be written in the mods' own files too (Written.cs), for the Il-76 with vehicles and for the C-130 with squads.
+// 0.13.0: our own C-130H (usaf_c130h): men by its opening side doors, vehicles over its ramp, landings to unload. What was fixed to the Il-76's hold is now per aircraft (Room, in DropMath.cs;
+// Bay here; Yard in Airland.cs). Soldiers of the aircraft's own country: US, or Swedish for a Tp 84 (SweRifles).
 // A transport flies over the drop point, opens its ramp and lets out squads or vehicles under parachutes. They come down as real land units.
 // The game flies the aircraft all the time. The plugin orders its height and speed for the run-in, holds its heading while the load leaves, and moves
 // what has left. A squad's own unit is made on the ground where its men will gather, unseen and out of play (HasControl off) until they are all there;
@@ -80,11 +82,17 @@ namespace Paradrop
             return Path[Path.Length - 1];
         }
         // sov_il76: measured in its OBJ with Bay_Open at its end (8 s)
-        public static Bay Of(string id)
+        public static Bay Of(string id, bool cars)
         {
+            if (id == Room.C130H.Id) return cars ? HRamp() : HSide();
             if (id == "usaf_c-130") return C130();
             return new Bay { Path = new[] { 11f, -1.52f, -3.4f, -1.52f, -7f, -1.92f, -9.2f, -1.87f, -11.7f, -2.39f }, FirstZ = -4.2f, QueueZ = -6.3f, FrontZ = 11.3f, Lead = 11.5f };
         }
+        // usaf_c130h: measured in its OBJ with Bay_Open at its end (8 s), the ramp level with the floor; 130 knots for everything that leaves it
+        static Bay HRamp() { return new Bay { Space = Room.C130H, Path = new[] { 7.7f, -1.37f, -4.47f, -1.37f, -8.08f, -1.37f }, FirstZ = -1.95f, QueueZ = -4.1f, FrontZ = 7.45f, Lead = 10.5f, Kmh = 260f }; }
+        // its side doors, opened by Side_Open (5 s): 0.96 x 1.74 m, sill level with the floor, middle at z -3.9
+        static Bay HSide() { return new Bay { Space = Room.C130H, Side = true, Open = "Side_Open", Close = "Side_Close", Path = new[] { 7.7f, -1.37f, -3.91f, -1.37f }, FileX = 1.05f, LipX = 2.6f, Lead = 7f, Kmh = 240f }; }
+        public Room Space = Room.Il76;
         public string Open = "Bay_Open", Close = "Bay_Close";                  // the aircraft's own animations; null when it has none
 
         // men leave by a door on each side. FileX: the files inside; LipX: how far out a man is when the air takes him; the last point of Path is the middle of the door
@@ -125,7 +133,7 @@ namespace Paradrop
         public Transform Doors; public GeoPosition Anchor; public bool Flying;                            // Flying: something of it is still between the hold and its place on the ground
     }
 
-    [BepInPlugin(Id, "Paradrop", "0.12.0")]
+    [BepInPlugin(Id, "Paradrop", "0.13.0")]
     public partial class Plugin : BaseUnityPlugin                               // the landings are in Airland.cs
     {
         public const string Id = "se.thomas.paradrop";
@@ -185,7 +193,7 @@ namespace Paradrop
             Patch(h, AccessTools.Method(typeof(LandUnit), "OnFixedUpdate"), nameof(Hooks.UnitPostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "WriteUnitData"), nameof(Hooks.WritePostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "LoadAdditionalUnitData"), nameof(Hooks.LoadPostfix));
-            Log.LogInfo("Paradrop 0.12.0 loaded. Aircraft and loadouts: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ", and those written in the mods' files");
+            Log.LogInfo("Paradrop 0.13.0 loaded. Aircraft and loadouts: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ", and those written in the mods' files");
             LandAwake(h);
             CaptureAwake(h);
         }
@@ -215,7 +223,8 @@ namespace Paradrop
             if (Sticks.TryGetValue(a, out s)) return s;
             Load l;
             if (!LoadOf(a._obp._objectIniName, a._obp._loadoutVariant, out l)) return null;
-            var n = new Stick { A = a, L = l, H = Bay.Of(a._obp._objectIniName) };
+            var n = new Stick { A = a, L = l, H = Bay.Of(a._obp._objectIniName, l.Cars.Length > 0) };
+            if (l.US && l.Squad == null && Swedish(a)) n.L = l = new Load { Cars = l.Cars, Gap = l.Gap, Short = l.Short, Squads = l.Squads, US = true, Squad = SweRifles() };
             Keys k; if (Loaded.TryGetValue(a, out k)) { n.Seeded = k.Known; n.Auto = k.Auto; n.AutoDone = k.Done; }
             foreach (var c in l.Cars) if (!Have(c.Id)) { n.Lack = c.Short; break; }
             if (l.Squads > 0 && !Have(Men(l)))
@@ -231,9 +240,9 @@ namespace Paradrop
         static bool Have(string unit) { return Singleton<FileManager>.Instance.FileExists("land_units/" + unit + ".ini"); }
         static string Tell(ObjectBase o, string what)
         {
-            bool us = o._obp._objectIniName.StartsWith("usa");
-            Log.LogWarning(o._obp._objectIniName + "/" + o._obp._loadoutVariant + ": empty, " + what + " is not in any mod that is switched on. It is in " + (us ? "the mods with US infantry." : "the latest Desant: Soviet Airborne and Air-Landed Forces."));
-            return "Empty: " + what + " was not found. Switch on " + (us ? "a mod with US infantry." : "Desant, or update it.");
+            bool us = o._obp._objectIniName.StartsWith("usa"); string who = us && Swedish(o) ? "Swedish" : "US";
+            Log.LogWarning(o._obp._objectIniName + "/" + o._obp._loadoutVariant + ": empty, " + what + " is not in any mod that is switched on. It is in " + (us ? "the mods with " + who + " infantry." : "the latest Desant: Soviet Airborne and Air-Landed Forces."));
+            return "Empty: " + what + " was not found. Switch on " + (us ? "a mod with " + who + " infantry." : "Desant, or update it.");
         }
 
         static bool InMission()
@@ -293,6 +302,21 @@ namespace Paradrop
             var order = y >= 2015 ? new[] { "us_2025_squad", "us_2000_squad", "us_cav_squad" } : y >= 1983 ? new[] { "us_2000_squad", "us_2025_squad", "us_cav_squad" } : new[] { "us_cav_squad", "us_2000_squad", "us_2025_squad" };
             foreach (var id in order) if (Have(id)) return id;
             return order[0];
+        }
+
+        // a Tp 84 takes Swedish soldiers: of about 1970 until 1999, of about 2000 until 2014, then those of 2025. The nearest others when that mod is off
+        static string SweRifles()
+        {
+            int y = MissionYear();
+            var order = y >= 2015 ? new[] { "swe_2025_squad", "swe_2000_squad", "swe_squad" } : y >= 2000 ? new[] { "swe_2000_squad", "swe_2025_squad", "swe_squad" } : new[] { "swe_squad", "swe_2000_squad", "swe_2025_squad" };
+            foreach (var id in order) if (Have(id)) return id;
+            return order[0];
+        }
+        internal static bool Swedish(ObjectBase o)
+        {
+            string n = null;
+            try { n = o.Nation != null && !string.IsNullOrEmpty(o.Nation.Value) ? o.Nation.Value : o._obp._nation; } catch (Exception) { }
+            return n != null && n.StartsWith("Swed", StringComparison.OrdinalIgnoreCase);
         }
 
         // from the mission's own file ("Date=1985,6,14" under [Environment]); 0 if it can't be read
@@ -440,7 +464,7 @@ namespace Paradrop
                 return all;
             }
             if (men == 0) return all;
-            var p = Deck.Places(men, s.H.QueueZ, block, s.H.FrontZ, CloseRows, beside);
+            var p = Deck.Places(men, s.H.QueueZ, block, s.H.FrontZ, CloseRows, beside, s.H.Space);
             var dist = new double[men]; var lane = new int[men];
             for (int i = 0; i < men; i++) { dist[i] = p[i].Z - s.H.LipZ; lane[i] = p[i].Lane; }
             // without vehicles the first man leaves at 0; else they start when the last vehicle is out
@@ -592,7 +616,7 @@ namespace Paradrop
         static void Raise(Stick s, Team t)
         {
             MakeTeam(s, t);
-            if (s.H.Side && s.Doors == null && t.U != null) { s.Doors = Thing("doors", Cloths.Doorway(s.H), Cloths.Mat(t.U), 0); s.Doors.SetParent(s.A.transform, false); s.Doors.localPosition = Vector3.zero; s.Doors.localRotation = Quaternion.identity; s.Doors.localScale = Vector3.one / 68f; }
+            if (s.H.Side && s.H.Skin != null && s.Doors == null && t.U != null) { s.Doors = Thing("doors", Cloths.Doorway(s.H), Cloths.Mat(t.U), 0); s.Doors.SetParent(s.A.transform, false); s.Doors.localPosition = Vector3.zero; s.Doors.localRotation = Quaternion.identity; s.Doors.localScale = Vector3.one / 68f; }
             foreach (var it in s.Items)
             {
                 if (it.T != t) continue;

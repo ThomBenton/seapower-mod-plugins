@@ -16,10 +16,22 @@ namespace Paradrop
     internal class Wheels { public string Id, Name; public int Crew; public bool Radar; public float Back, Nose, Over, Half, Stern, Low; public bool Backs, Slim; public float Lead, Trail, Belly; }                       // Back, Nose: its ends from its zero point, metres, until it has been measured; Over: gun ahead of the hull; Half: half its wheelbase. Backs: goes out tail first (Nose is then its tail); Lead, Trail: from its zero point to the outermost wheels towards the exit and away from it; Belly: room under it; Slim: men can stand beside it
     internal class Haul { public string Title; public Wheels[] Veh = new Wheels[0]; public int Squads, Gunners; public bool Sa7; public int People { get { int n = Squads * 8 + (Sa7 ? 1 : 0); foreach (var v in Veh) n += v.Crew; return n; } } }
 
-    internal class Rider { const float Tail0 = -26f; public Wheels D; public LandUnit U; public Item Key; public float Back, Nose, Z0, Gone, Speed; public bool Going, Done; public Vector2 Spot; public float Curve = Tail0; public Vector2[] Bend; public float[] Far; }
+    internal class Rider { public Yard Y; public Wheels D; public LandUnit U; public Item Key; public float Back, Nose, Z0, Gone, Speed; public bool Going, Done; public Vector2 Spot; public float Curve = -26f; public Vector2[] Bend; public float[] Far; }
+
+    // the aircraft on the ground, metres in its own frame. Wheel: the ground under it; Foot: from here each man goes his own way; Tail: a vehicle may turn from here; Edge: where the ramp meets the ground;
+    // Ramp: the hold's floor with the ramp down (Ramp_Down at its end), measured in the aircraft's OBJ
+    internal class Yard
+    {
+        public Room Space; public Bay Ramp; public float Wheel, Foot, Tail, Edge;
+        public static readonly Yard Il76 = new Yard { Space = Room.Il76, Wheel = -4.05f, Foot = -16.5f, Tail = -18f, Edge = -12.3f, Ramp = new Bay { Path = new[] { 11f, -1.52f, -3.4f, -1.52f, -7f, -1.92f, -9.1f, -2.47f, -11.75f, -3.90f, -12.3f, -4.05f } } };
+        // ramp 13.2 degrees down, its two toe plates on to the ground
+        public static readonly Yard C130H = new Yard { Space = Room.C130H, Wheel = -2.45f, Foot = -13f, Tail = -14.5f, Edge = -9.55f, Ramp = new Bay { Path = new[] { 7.7f, -1.37f, -4.47f, -1.37f, -8.0f, -2.20f, -9.55f, -2.45f } } };
+        public static Yard Of(string id) { return id == Room.C130H.Id ? C130H : Il76; }
+    }
 
     internal class Landing
     {
+        public Yard Y; public string Rifle;                                       // Rifle: the squad that is on board
         public Aircraft A; public Haul L; public Stick S; public FlightDeck Deck;
         public bool Seeded, Auto, Sent, Homeless;
         public int Step;                                                          // 0 not down yet, 1 parked, 2 load made ready, 3 ramp going down, 4 unloading, 5 ramp going up, 6 empty
@@ -31,9 +43,7 @@ namespace Paradrop
     public partial class Plugin
     {
         internal const string KeyLand = "Airland_Auto";
-        const float Wheel = -4.05f, Foot = -16.5f, Tail = -18f, RampTime = 8.5f, CarOnRamp = 2.2f, CarFree = 4.5f, CarBack = 2.6f;     // Wheel: the ground under the parked aircraft; Foot: from here each man goes his own way
-        // the hold with the ramp on the ground (Ramp_Down at its end), measured in sov_il76.obj
-        static readonly Bay Down = new Bay { Path = new[] { 11f, -1.52f, -3.4f, -1.52f, -7f, -1.92f, -9.1f, -2.47f, -11.75f, -3.90f, -12.3f, Wheel } };
+        const float RampTime = 8.5f, CarOnRamp = 2.2f, CarFree = 4.5f, CarBack = 2.6f, SpotsFrom = -18f;
         static readonly Dictionary<string, Haul> Hauls = new Dictionary<string, Haul>
         {
             { "sov_il76/AirlandTroops", new Haul { Title = "18 rifle squads, 3 with an anti-aircraft gunner", Squads = 18, Gunners = 3 } },
@@ -79,10 +89,11 @@ namespace Paradrop
             Landing g; Haul l;
             if (Landings.TryGetValue(a, out g)) return g;
             if (!HaulOf(a._obp._objectIniName, a._obp._loadoutVariant, out l)) return null;
-            g = new Landing { A = a, L = l, S = new Stick { A = a, H = Down, Dir = Vector3.forward } };
+            var y = Yard.Of(a._obp._objectIniName);
+            g = new Landing { A = a, L = l, Y = y, Rifle = y.Space == Room.Il76 ? Rifles() : Swedish(a) ? SweRifles() : UsRifles(), S = new Stick { A = a, H = y.Ramp, Dir = Vector3.forward } };
             Keys k; if (Loaded.TryGetValue(a, out k)) g.Auto = k.Land;
             string lack = null; g.Squads = l.Squads;
-            if (l.Squads > 0 && !Have(Rifles()))
+            if (l.Squads > 0 && !Have(g.Rifle))
             {
                 if (l.Veh.Length == 0) lack = "the rifle squad";
                 else { g.Squads = 0; Log.LogWarning(a.getUIDAndDisplayName() + ": no rifle squads are in any mod that is switched on, only the vehicles are on board."); }
@@ -112,9 +123,9 @@ namespace Paradrop
                         if (o._obp._transportCapacity < g.L.People) o._obp._transportCapacity = g.L.People;
                         foreach (var v in g.L.Veh) Enter(g, v.Id, v.Name, v.Crew);
                         if (g.L.Sa7) Enter(g, "wp_sa-7_launcher", "SA-7 team", 1);
-                        for (int i = 0; i < g.Squads; i++) { string q = SquadOf(g.Squads - i, g.L.Gunners); Enter(g, q, SquadName(q), 8); }
+                        for (int i = 0; i < g.Squads; i++) { string q = Of(g, g.Squads - i); Enter(g, q, SquadName(q), 8); }
                     }
-                    Log.LogInfo(o.getUIDAndDisplayName() + ": to land with " + g.L.Title + (g.Squads > 0 ? " (" + Rifles() + ")" : "") + (g.Auto ? ", goes in by itself" : ""));
+                    Log.LogInfo(o.getUIDAndDisplayName() + ": to land with " + g.L.Title + (g.Squads > 0 ? " (" + g.Rifle + ")" : "") + (g.Auto ? ", goes in by itself" : ""));
                 }
                 if (g.Sent && g.Step == 0 && g.A._homeBase == null) { g.Sent = false; g.Status = "Its airfield is lost."; Log.LogInfo(o.getUIDAndDisplayName() + " has lost its airfield"); }
                 if (!g.Sent && g.Step == 0 && g.A._homeBase != null && Returning(g.A)) { g.Sent = true; g.Status = "On its way in."; Log.LogInfo(o.getUIDAndDisplayName() + ": ordered back to " + g.A._homeBase.getUIDAndDisplayName() + " with the game's own order"); }
@@ -122,6 +133,8 @@ namespace Paradrop
             }
             foreach (var g in Landings.Values) foreach (var t in g.Teams) if (!t.Closed) Unseen(t.U, true);
         }
+
+        static string Of(Landing g, int left) { return g.L.Gunners > 0 && left <= g.L.Gunners ? AaSquad() ?? g.Rifle : g.Rifle; }      // the last ones have an anti-aircraft gunner
 
         static bool Returning(Aircraft a) { return a.StateMachine != null && a.StateMachine.CurrentStateName == "ReturnToBase"; }
 
@@ -178,7 +191,7 @@ namespace Paradrop
             {
                 if (g.Step == 4 && !c.Going && !c.Done && (before == null || before.Done || before.Gone > 9f)) c.Going = true;
                 Drive(g, c, g.Step == 4 ? dt : 0);
-                if (!c.Done) { busy = true; if (c.Z0 - c.Gone > Tail) clear = false; }
+                if (!c.Done) { busy = true; if (c.Z0 - c.Gone > g.Y.Tail) clear = false; }
                 before = c;
             }
             if (g.Step == 4 && clear && !g.Walking) { g.Walking = true; if (g.Men.Count > 0) Log.LogInfo(g.A.getUIDAndDisplayName() + ": " + g.Men.Count + " men start walking"); }
@@ -209,14 +222,14 @@ namespace Paradrop
             if (u.SupplyAllowed != null) u.SupplyAllowed.Value = false;           // a supply truck hands nothing out from inside the hold
             Carried[u] = c.Key;                                                   // held in place against the game's own physics step
             long made = w.ElapsedMilliseconds;
-            c.Spot = new Vector2(0, -400); g.Cars.Add(c);
+            c.Y = g.Y; c.Spot = new Vector2(0, -400); g.Cars.Add(c);
             c.Spot = Place(g, 5.5f, c); Bend(c);
             Line(g);
             Log.LogInfo(d.Name + ": made in " + made + " ms, place found in " + (w.ElapsedMilliseconds - made) + " ms");
         }
 
         // nose to the ramp, one behind the other
-        static void Line(Landing g) { float z = -6.3f - (g.Cars.Count > 0 ? g.Cars[0].D.Over : 0f); foreach (var c in g.Cars) { c.Z0 = z + c.Nose; z = c.Z0 - c.Back + 0.3f; } g.Rear = z; }
+        static void Line(Landing g) { float z = (float)g.Y.Space.First - (g.Cars.Count > 0 ? g.Cars[0].D.Over : 0f); foreach (var c in g.Cars) { c.Z0 = z + c.Nose; z = c.Z0 - c.Back + 0.3f; } g.Rear = z; }
 
         // real lengths from the drawn models, then everyone's place in the hold and on the ground
         static void Stow(Landing g)
@@ -225,7 +238,7 @@ namespace Paradrop
             Line(g);
             var beside = new List<double[]>();
             foreach (var c in g.Cars) if (c.D.Slim) beside.Add(new double[] { c.Z0 - c.Nose, c.Z0 - c.Back });
-            var p = Deck.Places(g.Men.Count, -6.3, g.Cars.Count > 0 ? g.Rear + 0.2 : -6.3, 11.3, CloseRows, beside);
+            var p = Deck.Places(g.Men.Count, g.Y.Space.First, g.Cars.Count > 0 ? g.Rear + 0.2 : g.Y.Space.First, g.Y.Space.Front, CloseRows, beside, g.Y.Space);
             for (int k = 0; k < p.Count; k++)
             {
                 var i = g.Men[k];
@@ -258,10 +271,10 @@ namespace Paradrop
         static void LandTeam(Landing g, int no)
         {
             bool sa7 = g.L.Sa7 && no == g.Squads;                               // after the squads: his figure uses their paint
-            string id = sa7 ? "wp_sa-7_launcher" : SquadOf(g.Squads - no, g.L.Gunners); int men = sa7 ? 1 : 8;
+            string id = sa7 ? "wp_sa-7_launcher" : Of(g, g.Squads - no); int men = sa7 ? 1 : 8;
             Vector2 at = Place(g, 5f, null);
-            g.S.Dir = Flat(In(g, at.x, 0, at.y) - In(g, 0, 0, Tail)).normalized;
-            var t = new Team { Id = sa7 ? Rifles() : id, Total = men, Made = true, U = Make(g.S, id, In(g, at.x, Wheel, at.y)) };
+            g.S.Dir = Flat(In(g, at.x, 0, at.y) - In(g, 0, 0, g.Y.Tail)).normalized;
+            var t = new Team { Id = sa7 ? g.Rifle : id, Total = men, Made = true, U = Make(g.S, id, In(g, at.x, g.Y.Wheel, at.y)) };
             if (t.U == null) return;
             ToGround(g, t.U);
             Unseen(t.U, true);
@@ -340,7 +353,7 @@ namespace Paradrop
             if (spots != null) return spots;
             spots = new List<Vector2>();
             for (float x = -132; x <= 132; x += 12) for (float z = -28; z >= -148; z -= 12) if (Mathf.Abs(x) >= 15f) spots.Add(new Vector2(x, z));
-            spots.Sort((a, b) => (a.x * a.x + (a.y - Tail) * (a.y - Tail)).CompareTo(b.x * b.x + (b.y - Tail) * (b.y - Tail)));
+            spots.Sort((a, b) => (a.x * a.x + (a.y - SpotsFrom) * (a.y - SpotsFrom)).CompareTo(b.x * b.x + (b.y - SpotsFrom) * (b.y - SpotsFrom)));
             return spots;
         }
 
@@ -383,15 +396,15 @@ namespace Paradrop
             for (int pass = 0; pass < 3; pass++)
                 foreach (var at in Spots())                                   // nearest first: the first good one is the one
                 {
-                    Vector3 p = In(g, at.x, Wheel, at.y);
+                    Vector3 p = In(g, at.x, g.Y.Wheel, at.y);
                     if (pass < 2 && ToTaxi(g, p) < 24f) continue;
                     if (Standing(p, r * 2f) || !Free(g.Deck == null ? null : g.Deck._baseObject, p, r) || Blocked(p, r + 2f)) continue;
                     bool ok = true;
                     if (car != null)
                     {
                         ok = false; car.Spot = at;
-                        float far = Mathf.Min(at.y, Tail - 8f);
-                        foreach (float curve in new[] { far, (far + Tail - 8f) / 2, Tail - 8f, Mathf.Min(at.y - 20f, Tail - 8f) })        // a later or an earlier bend may pass where the first one does not
+                        float far = Mathf.Min(at.y, g.Y.Tail - 8f);
+                        foreach (float curve in new[] { far, (far + g.Y.Tail - 8f) / 2, g.Y.Tail - 8f, Mathf.Min(at.y - 20f, g.Y.Tail - 8f) })        // a later or an earlier bend may pass where the first one does not
                         {
                             car.Curve = curve; Bend(car);
                             if (WayClear(g, car, pass == 0)) { ok = true; break; }
@@ -399,14 +412,14 @@ namespace Paradrop
                     }
                     else
                     {
-                        foreach (var c in g.Cars) if (ToLine(new Vector3(c.Spot.x, 0, c.Spot.y), new Vector3(0, 0, Foot), new Vector3(at.x, 0, at.y)).magnitude < 6f) ok = false;      // the men's way does not go through a vehicle that came out before them
-                        if (pass == 0) foreach (var q in carsHere) { Vector3 c = g.A.transform.InverseTransformPoint(q) * 68f; c.y = 0; if (ToLine(c, new Vector3(0, 0, Foot), new Vector3(at.x, 0, at.y)).magnitude < 5f) ok = false; }
+                        foreach (var c in g.Cars) if (ToLine(new Vector3(c.Spot.x, 0, c.Spot.y), new Vector3(0, 0, g.Y.Foot), new Vector3(at.x, 0, at.y)).magnitude < 6f) ok = false;      // the men's way does not go through a vehicle that came out before them
+                        if (pass == 0) foreach (var q in carsHere) { Vector3 c = g.A.transform.InverseTransformPoint(q) * 68f; c.y = 0; if (ToLine(c, new Vector3(0, 0, g.Y.Foot), new Vector3(at.x, 0, at.y)).magnitude < 5f) ok = false; }
                     }
                     if (!ok) continue;
                     { var here = Geo(p); taken.Add(here); g.Mine.Add(here); } return at;
                 }
             Log.LogWarning(g.A.getUIDAndDisplayName() + ": no good place found for a unit, it stops behind the tail");
-            var last = new Vector2(0, -45 - 12 * taken.Count); if (car != null) car.Curve = Tail - 8f;
+            var last = new Vector2(0, -45 - 12 * taken.Count); if (car != null) car.Curve = g.Y.Tail - 8f;
             return last;
         }
 
@@ -414,10 +427,10 @@ namespace Paradrop
         {
             foreach (var b in car.Bend)
             {
-                Vector3 p = In(g, b.x, Wheel, b.y);
+                Vector3 p = In(g, b.x, g.Y.Wheel, b.y);
                 if (Standing(p, 7f) || (units && (Meets(squadsHere, p, 7.5f) || Meets(carsHere, p, 7f)))) return false;
             }
-            for (int k = 0; k < car.Bend.Length; k += 3) if (Blocked(In(g, car.Bend[k].x, Wheel, car.Bend[k].y), 3.5f)) return false;
+            for (int k = 0; k < car.Bend.Length; k += 3) if (Blocked(In(g, car.Bend[k].x, g.Y.Wheel, car.Bend[k].y), 3.5f)) return false;
             return true;
         }
 
@@ -425,7 +438,7 @@ namespace Paradrop
         static void Bend(Rider c)
         {
             const int n = 40;
-            Vector2 a = new Vector2(0, Tail), b = new Vector2(0, c.Curve), e = c.Spot;
+            Vector2 a = new Vector2(0, c.Y.Tail), b = new Vector2(0, c.Curve), e = c.Spot;
             c.Bend = new Vector2[n + 1]; c.Far = new float[n + 1];
             for (int k = 0; k <= n; k++)
             {
@@ -434,14 +447,14 @@ namespace Paradrop
             }
         }
 
-        static float Length(Rider c) { return c.Z0 - Tail + c.Far[c.Far.Length - 1]; }
+        static float Length(Rider c) { return c.Z0 - c.Y.Tail + c.Far[c.Far.Length - 1]; }
 
         // a point of the vehicle's way, s metres from its place in the hold
         static Vector2 Way(Rider c, float s)
         {
             float z = c.Z0 - s;
-            if (z > Tail || c.Bend == null) return new Vector2(0, z);
-            s = Tail - z; int n = c.Far.Length - 1;
+            if (z > c.Y.Tail || c.Bend == null) return new Vector2(0, z);
+            s = c.Y.Tail - z; int n = c.Far.Length - 1;
             if (s >= c.Far[n]) return c.Bend[n] + (c.Bend[n] - c.Bend[n - 1]).normalized * (s - c.Far[n]);
             int k = 1; while (c.Far[k] < s) k++;
             return Vector2.Lerp(c.Bend[k - 1], c.Bend[k], (s - c.Far[k - 1]) / Mathf.Max(1e-4f, c.Far[k] - c.Far[k - 1]));
@@ -450,8 +463,8 @@ namespace Paradrop
         // that point in the world: on the floor, on the ramp, or on the ground
         static Vector3 On(Landing g, Vector2 w)
         {
-            bool inside = Mathf.Abs(w.x) < 3f && w.y > -12.3f;
-            Vector3 p = In(g, w.x, inside ? Down.Y(w.y) : Wheel, w.y);
+            bool inside = Mathf.Abs(w.x) < 3f && w.y > g.Y.Edge;
+            Vector3 p = In(g, w.x, inside ? g.Y.Ramp.Y(w.y) : g.Y.Wheel, w.y);
             if (inside) return p;
             float k = Mathf.Clamp01((-w.y - 28f) / 20f);
             if (k > 0) p.y = Mathf.Lerp(p.y, Soil(p), k);
@@ -483,14 +496,14 @@ namespace Paradrop
             float all = c.Bend == null ? 0 : Length(c), left = all - c.Gone;
             if (c.Going && dt > 0)
             {
-                float top = c.Z0 - c.Gone > Tail ? CarOnRamp : c.D.Backs ? CarBack : CarFree;
+                float top = c.Z0 - c.Gone > g.Y.Tail ? CarOnRamp : c.D.Backs ? CarBack : CarFree;
                 c.Speed = Mathf.Min(Mathf.MoveTowards(c.Speed, top, 1.2f * dt), Mathf.Sqrt(2f * 1.2f * Mathf.Max(0f, left)) + 0.1f);
                 c.Gone = Mathf.Min(all, c.Gone + c.Speed * dt);
             }
             float half = c.D.Half, lead = c.D.Backs ? c.D.Lead : half, trail = c.D.Backs ? c.D.Trail : half;
             Vector3 f = On(g, Way(c, c.Gone + lead)), b = On(g, Way(c, c.Gone - trail)), m = On(g, Way(c, c.Gone));
             Vector3 mid = new Vector3(m.x, Mathf.Max(m.y - c.D.Belly / M, Mathf.Lerp(f.y, b.y, lead / (lead + trail))), m.z);
-            mid.y += 0.1f * Mathf.Clamp01((c.Z0 - c.Gone + 16f) / 3f) / M;         // keeps the tracks above the edge where the floor meets the ramp
+            mid.y += 0.1f * Mathf.Clamp01((c.Z0 - c.Gone - g.Y.Edge + 3.7f) / 3f) / M;         // keeps the tracks above the edge where the floor meets the ramp
             Vector3 fw = f - b; if (fw.sqrMagnitude < 1e-10f) fw = -g.A.transform.forward;
             Quaternion q = Quaternion.LookRotation(fw.normalized, Vector3.up);
             // what hangs out low behind the tracks (Stern, Low: metres) must not scrape the ramp while the vehicle levels out at its foot
@@ -519,7 +532,7 @@ namespace Paradrop
             if (c.U.SupplyAllowed != null) c.U.SupplyAllowed.Value = true;
             TakeOff(g.S, c.D.Crew);
             if (c.D.Radar) c.U.EnableAllRadars(false);                            // the antenna rises by itself
-            Vector3 w = In(g, c.Spot.x, Wheel, c.Spot.y);
+            Vector3 w = In(g, c.Spot.x, g.Y.Wheel, c.Spot.y);
             Log.LogInfo(string.Format(CultureInfo.InvariantCulture, "{0} is off the aircraft, {1:0} m from it; ready for orders (ground here {2:0.00} m, height map {3:0.00} m, against the wheels)", c.U.getUIDAndDisplayName(),
                 Flat(mid - g.A.transform.position).magnitude * M, (Soil(w) - w.y) * M, (Ground(w) - w.y) * M));
         }
@@ -528,7 +541,7 @@ namespace Paradrop
         static void ToGround(Landing g, LandUnit u)
         {
             if (u._isMobile) return;
-            Vector3 p = u.transform.position, w = p; w.y = In(g, 0, Wheel, 0).y;
+            Vector3 p = u.transform.position, w = p; w.y = In(g, 0, g.Y.Wheel, 0).y;
             p.y = Soil(w) + u._groundOffset;
             if (Mathf.Abs(p.y - u.transform.position.y) * M < 0.02f) return;
             Log.LogInfo(string.Format(CultureInfo.InvariantCulture, "{0}: put on the ground, {1:0.0} m above the sea (was at {2:0.0} m)", u.getUIDAndDisplayName(), p.y * M, u.transform.position.y * M));
@@ -537,7 +550,7 @@ namespace Paradrop
 
         static void Walk(Landing g, Item i, float dt)
         {
-            float ramp = i.SlotZ - Foot;
+            float ramp = i.SlotZ - g.Y.Foot;
             i.Gone += dt * (i.Gone < ramp ? FileSpeed : RunSpeed);
             if (i.Gone < ramp)
             {
@@ -549,7 +562,7 @@ namespace Paradrop
                 return;
             }
             if (i.T.U == null || i.T.U.IsDestroyed) { Drop3(i); i.Stage = 6; i.T.Lost++; return; }
-            Vector3 from = On(g, new Vector2(i.X, Foot)), goal = i.T.Man[i.Man] != null ? i.T.Man[i.Man].position : i.T.U.transform.position, way = goal - from;
+            Vector3 from = On(g, new Vector2(i.X, g.Y.Foot)), goal = i.T.Man[i.Man] != null ? i.T.Man[i.Man].position : i.T.U.transform.position, way = goal - from;
             if (Mathf.Abs(way.y) > 3f / M) way.y = 0;                             // the game has not put the squad on the ground yet
             float len = Flat(way).magnitude * M, k = len < 0.01f ? 1f : Mathf.Clamp01((i.Gone - ramp) / len);
             if (i.Fig != null)
@@ -584,7 +597,7 @@ namespace Paradrop
             foreach (var i in g.Men) if (i.Stage < 5) { n++; i.Stage = 6; Drop3(i); }
             foreach (var t in g.Teams) if (!t.Closed) { t.Closed = true; if (t.U != null) Remove(t.U); }
             g.Step = 6;
-            Log.LogInfo("An Il-76 was lost while unloading; " + n + " vehicles and men went with it.");
+            Log.LogInfo("An aircraft was lost while unloading; " + n + " vehicles and men went with it.");
         }
 
         // ---------------------------------------------------------------- panel
@@ -615,7 +628,7 @@ namespace Paradrop
         internal static readonly Dictionary<ClearRunway, float> Speeds = new Dictionary<ClearRunway, float>();
         const float Knot = 0.514444f, Cruise = 20f * Knot, Corner = 8f * Knot, Brake = 0.6f, Gain = 0.8f;
 
-        // from the runway to the parking place, for the Il-76 only: 20 knots on the straights, 8 before a corner, an even stop. The airfield's own figure is 10 all the way,
+        // from the runway to the parking place, for these transports only: 20 knots on the straights, 8 before a corner, an even stop. The airfield's own figure is 10 all the way,
         // with brakes of 1.5 g. In the corner itself the game slows it further.
         public static void TaxiPostfix(ClearRunway __instance)
         {
@@ -623,7 +636,7 @@ namespace Paradrop
             try
             {
                 var task = __instance._flightDeckTask; var a = task == null ? null : task.Vehicle as Aircraft; var way = __instance._waypoints; var m = __instance._motionController;
-                if (a == null || m == null || way.Count == 0 || a._obp._objectIniName != "sov_il76" || !(task._flightDeck._baseObject is LandUnit)) return;
+                if (a == null || m == null || way.Count == 0 || (a._obp._objectIniName != "sov_il76" && a._obp._objectIniName != Room.C130H.Id) || !(task._flightDeck._baseObject is LandUnit)) return;
                 float v;
                 if (!Speeds.TryGetValue(__instance, out v)) { v = Mathf.Abs(m.Velocity); var soft = AccessTools.Field(m.GetType(), "linearAccelerationLimit"); if (soft != null) soft.SetValue(m, 0.2f); Plugin.Log.LogInfo(a.getUIDAndDisplayName() + ": taxiing in, " + (v / Knot).ToString("0") + " knots off the runway"); }
                 const float U = 67.2f;

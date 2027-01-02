@@ -22,7 +22,7 @@ namespace Paradrop
         static bool HaulOf(string craft, string loadout, out Haul l)
         {
             string key = craft + "/" + loadout; l = null;
-            if (craft == "sov_il76" && !string.IsNullOrEmpty(loadout) && !written.TryGetValue(key, out l))              // the only hold that has been measured for landings
+            if ((craft == "sov_il76" || craft == "usaf_c130h") && !string.IsNullOrEmpty(loadout) && !written.TryGetValue(key, out l))              // the holds that have been measured for landings
             {
                 try { l = ReadHaul(craft, loadout); }
                 catch (Exception e) { l = null; Log.LogError(key + ": its load could not be read from the files: " + e); }
@@ -34,7 +34,7 @@ namespace Paradrop
         static bool LoadOf(string craft, string loadout, out Load l)
         {
             string key = craft + "/" + loadout; l = null;
-            if ((craft == "sov_il76" || craft == "usaf_c-130") && !string.IsNullOrEmpty(loadout) && !writtenDrops.TryGetValue(key, out l))
+            if ((craft == "sov_il76" || craft == "usaf_c130h" || craft == "usaf_c-130") && !string.IsNullOrEmpty(loadout) && !writtenDrops.TryGetValue(key, out l))
             {
                 try { l = ReadDrop(craft, loadout); }
                 catch (Exception e) { l = null; Log.LogError(key + ": its load could not be read from the files: " + e); }
@@ -59,9 +59,9 @@ namespace Paradrop
         }
 
         // squads: those written, or as many as fit (fit below 0: the vehicles alone are too much)
-        static int HowMany(string key, int asked, int fit)
+        static int HowMany(string key, int asked, int fit, Room h)
         {
-            if (fit < 0) Log.LogWarning(key + ": its vehicles are too long or too heavy for the hold (" + Deck.Tons + " t, " + (Deck.Front - Deck.First).ToString("0.0", CultureInfo.InvariantCulture) + " m)");
+            if (fit < 0) Log.LogWarning(key + ": its vehicles are too long or too heavy for the hold (" + h.Tons + " t, " + (h.Front - h.First).ToString("0.0", CultureInfo.InvariantCulture) + " m)");
             if (asked > Mathf.Max(0, fit)) Log.LogWarning(key + ": " + asked + " squads are written, " + Mathf.Max(0, fit) + " fit");
             return asked < 0 ? Mathf.Max(0, fit) : Mathf.Min(asked, Mathf.Max(0, fit));
         }
@@ -77,13 +77,13 @@ namespace Paradrop
             var ini = IniHandler.get("aircraft/" + craft + ".ini"); string sec = "WeaponSystem1" + loadout, key = craft + "/" + loadout;
             string list = Ini.Text(ini, sec, "Airland_Vehicles", ""); int asked = Ini.Whole(ini, sec, "Airland_Squads", -1);
             if (list.Length == 0 && asked < 1) return null;
-            var say = new List<string>(); var cars = new List<Wheels>(); var room = new List<double[]>();
+            var h = Room.Of(craft); var say = new List<string>(); var cars = new List<Wheels>(); var room = new List<double[]>();
             foreach (var f in Vehicles(list, say))
             {
                 cars.Add(new Wheels { Id = f.Id, Name = f.Full, Crew = f.Crew, Back = f.Back, Nose = f.Nose, Over = f.GunAhead, Half = f.Half, Lead = f.Lead, Trail = f.Trail, Belly = f.Belly, Stern = f.Stern, Low = f.Low, Backs = f.Backs, Slim = f.Slim, Radar = f.Radar });
                 room.Add(new[] { f.Back, f.Nose, f.GunAhead, f.Slim ? 1.0 : 0, f.Tons, f.Crew });
             }
-            int squads = HowMany(key, asked, Deck.Squads(room)), gunners = Mathf.Clamp(Ini.Whole(ini, sec, "Airland_Gunners", squads >= 3 ? 1 : 0), 0, squads);
+            int squads = HowMany(key, asked, Deck.Squads(room, h), h), gunners = h != Room.Il76 ? 0 : Mathf.Clamp(Ini.Whole(ini, sec, "Airland_Gunners", squads >= 3 ? 1 : 0), 0, squads);
             string title = Say(say, squads, gunners);
             Log.LogInfo(key + ": load read from the files: " + title);
             return new Haul { Title = title, Veh = cars.ToArray(), Squads = squads, Gunners = gunners };
@@ -93,7 +93,7 @@ namespace Paradrop
         {
             var ini = IniHandler.get("aircraft/" + craft + ".ini"); string sec = "WeaponSystem1" + loadout, key = craft + "/" + loadout;
             string list = Ini.Text(ini, sec, "Paradrop_Vehicles", ""), squad = Ini.Text(ini, sec, "Paradrop_Squad", ""); int asked = Ini.Whole(ini, sec, "Paradrop_Squads", -1);
-            bool side = craft != "sov_il76";
+            bool side = craft == "usaf_c-130" || (craft == "usaf_c130h" && list.Length == 0), west = craft != "sov_il76"; var h = Room.Of(craft);      // our C-130H: men alone by the side doors, vehicles and who goes with them over the ramp
             if (side && list.Length > 0) { Log.LogWarning(key + ": vehicles can't leave by the side doors, they are left out"); list = ""; }
             if (list.Length == 0 && asked < 1) return null;
             var say = new List<string>(); var cars = new List<Car>(); var room = new List<double[]>(); double gap = 0.15; Facts last = null;
@@ -105,11 +105,11 @@ namespace Paradrop
                 last = f;
             }
             gap = Ini.Number(ini, sec, "Paradrop_Gap", (float)gap);
-            int fit = side ? 8 : Deck.DropSquads(room, gap);                     // C-130: 64 paratroopers
-            int squads = HowMany(key, asked, fit), gunners = squad.Length > 0 || side ? 0 : Mathf.Clamp(Ini.Whole(ini, sec, "Paradrop_Gunners", squads >= 3 ? 1 : 0), 0, squads);
+            int fit = side ? 8 : Deck.DropSquads(room, gap, h);                     // C-130: 64 paratroopers
+            int squads = HowMany(key, asked, fit, h), gunners = squad.Length > 0 || west ? 0 : Mathf.Clamp(Ini.Whole(ini, sec, "Paradrop_Gunners", squads >= 3 ? 1 : 0), 0, squads);
             var names = new List<string>(); foreach (var c in cars) if (!names.Contains(c.Short)) names.Add(c.Short);
             Log.LogInfo(key + ": parachute load read from the files: " + Say(say, squads, gunners) + (squad.Length > 0 ? " (" + squad + ")" : ""));
-            return new Load { Cars = cars.ToArray(), Short = names.Count > 0 ? string.Join(" and ", names.ToArray()) : null, Gap = (float)gap, Squads = squads, Sa7 = gunners, US = side, Squad = squad.Length > 0 ? squad : null };
+            return new Load { Cars = cars.ToArray(), Short = names.Count > 0 ? string.Join(" and ", names.ToArray()) : null, Gap = (float)gap, Squads = squads, Sa7 = gunners, US = west, Squad = squad.Length > 0 ? squad : null };
         }
     }
 }

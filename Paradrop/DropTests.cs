@@ -23,6 +23,14 @@ static class T {
     var c=new System.Collections.Generic.List<double[]>(); for(int i=0;i<n;i++) c.Add(new[]{back,nose,over,slim,tons,crew}); int got=Deck.Squads(c); Ok(got==want,"room with "+name+": "+got+" squads"+(got==want?"":", expected "+want)); }
   static void Falls(string name,int want,double gap,int n=0,double len=0,double nose=0,double slim=0,double tons=0,double crew=0){
     var c=new System.Collections.Generic.List<double[]>(); for(int i=0;i<n;i++) c.Add(new[]{len,nose,slim,tons,crew}); int got=Deck.DropSquads(c,gap); Ok(got==want,"parachute load, room with "+name+": "+got+" squads"+(got==want?"":", expected "+want)); }
+  static System.Collections.Generic.List<double[]> Cars(int n,params double[] c){ var l=new System.Collections.Generic.List<double[]>(); for(int i=0;i<n;i++) l.Add(c); return l; }
+  static void Inside(string name,int men,double block,System.Collections.Generic.List<double[]> beside){ var h=Room.C130H; var p=Deck.Places(men,h.First,block,h.Front,0.6,beside,h); double near=9,wide=0,front=-9; int lanes=0;
+    for(int i=0;i<p.Count;i++){ wide=Math.Max(wide,Math.Abs(p[i].X)); front=Math.Max(front,p[i].Z); lanes=Math.Max(lanes,p[i].Lane); for(int j=0;j<i;j++) near=Math.Min(near,Math.Sqrt(Math.Pow(p[i].X-p[j].X,2)+Math.Pow(p[i].Z-p[j].Z,2))); }
+    Ok(p.Count==men&&wide<1.4&&front<h.Front+0.03&&near>0.5&&lanes<4,"C-130H, "+name+": "+men+" men stand, nearest two "+near.ToString("0.00")+" m, last at "+front.ToString("0.0")+" m"); }
+  static void Hold(string name,int want,int x,int n,double back=0,double nose=0,double slim=0,double tons=0,double crew=0){ var h=Room.C130H; var c=Cars(n,back,nose,0,slim,tons,crew); int got=Deck.Squads(c,h);
+    Ok(got==want,"C-130H, room with "+name+": "+got+" squads"+(got==want?"":", expected "+want)); double z=h.First; var b=new System.Collections.Generic.List<double[]>(); for(int i=0;i<n;i++){ if(slim>0) b.Add(new[]{z,z+nose-back}); z+=nose-back+0.3; } Inside(name,Math.Max(0,got)*8,n>0?z+0.2:h.First,b); }
+  static void Hull(string name,int want,int n,double len=0,double nose=0,double slim=0,double tons=0,double crew=0){ var h=Room.C130H; var c=Cars(n,len,nose,slim,tons,crew); int got=Deck.DropSquads(c,0.15,h);
+    Ok(got==want,"C-130H, parachute load, room with "+name+": "+got+" squads"+(got==want?"":", expected "+want)); double z=h.FirstCar,block=h.First; var b=new System.Collections.Generic.List<double[]>(); for(int i=0;i<n;i++){ if(slim>0) b.Add(new[]{z-len/2,z+nose}); block=z+nose+0.5; z+=len+0.15; } Inside(name+" (drop)",Math.Max(0,got)*8,block,b); }
   static int Main(){
     double s; var m=Land(Kind.Man,97,600,0.02,out s); Ok(m.Down&&m.Touch>4.5&&m.Touch<6.5,"man touches at "+m.Touch.ToString("0.0")+" m/s after "+m.Time.ToString("0")+" s, "+m.Ahead.ToString("0")+" m ahead");
     var b=Land(Kind.Vehicle,97,600,0.02,out s); Ok(b.Down&&b.Touch<2.5&&s>16&&s<20,"BMD-1 sinks "+s.ToString("0.0")+", touches at "+b.Touch.ToString("0.0")+" m/s after "+b.Time.ToString("0")+" s, "+b.Ahead.ToString("0")+" m ahead");
@@ -45,4 +53,7 @@ static class T {
     Fits("1 T-54",11,1,-3.27,5.86,2.8,0,36,4); Fits("2 T-54: too heavy",-1,2,-3.27,5.86,2.8,0,36,4); Full("land a T-54",1,9.13,0.3,3.33,false,88,-9.1+5.8,true);
     Falls("nobody else",15,0.15); Falls("3 BMD-1",8,0.4,3,5.4,2.72,1,7.5,7); Falls("3 BMD-2",7,0.4,3,5.41,3.28,1,8.2,7); Falls("2 BMD-4M",5,0.15,2,6.16,3.8,0,13.5,7); Falls("2 BMP-1",5,0.15,2,6.75,3.39,0,13.2,11);
     Falls("3 BTR-D",7,0.15,3,5.88,2.93,1,8,11); Falls("3 2S9",7,0.15,3,6.02,3.01,1,8.7,4); Falls("3 BMD-4",0,0.15,3,5.92,3.8,0,13.6,7); Falls("2 T-54: too heavy",-1,0.15,2,6.33,5.86,0,36,4);
+    // our C-130H (Room.C130H): what fits, and that everybody has a place inside its narrower hold
+    Hold("nobody else, to land",10,64,0); Hold("2 HMMWV, to land",5,88,2,-2.3,2.3,1,3.2,4); Hold("an M113, to land",5,88,1,-2.45,2.45,0,10.4,3);
+    Hull("2 HMMWV",6,2,4.6,2.3,1,3.2,4); Hull("an M113",5,1,4.9,2.45,0,10.4,3); Hull("nobody else",8,0);
     Console.WriteLine(bad==0?"ALL PASS":bad+" FAILED"); return bad; } }
