@@ -19,6 +19,8 @@ static class T {
     var outs=new double[cars+men]; var car=new bool[cars+men]; for(int i=0;i<cars;i++){ outs[i]=i*3; car[i]=true; } for(int i=0;i<men;i++) outs[cars+i]=o[i];
     double l,m; Drop.Line(outs,car,97,600,out l,out m); Ok(ok,name+": last one out after "+o[men-1].ToString("0.0")+" s, they come down over "+l.ToString("0")+" m");
   }
+  static void Fits(string name,int want,int n,double back=0,double nose=0,double over=0,double slim=0,double tons=0,double crew=0){
+    var c=new System.Collections.Generic.List<double[]>(); for(int i=0;i<n;i++) c.Add(new[]{back,nose,over,slim,tons,crew}); int got=Deck.Squads(c); Ok(got==want,"room with "+name+": "+got+" squads"+(got==want?"":", expected "+want)); }
   static int Main(){
     double s; var m=Land(Kind.Man,97,600,0.02,out s); Ok(m.Down&&m.Touch>4.5&&m.Touch<6.5,"man touches at "+m.Touch.ToString("0.0")+" m/s after "+m.Time.ToString("0")+" s, "+m.Ahead.ToString("0")+" m ahead");
     var b=Land(Kind.Vehicle,97,600,0.02,out s); Ok(b.Down&&b.Touch<2.5&&s>16&&s<20,"BMD-1 sinks "+s.ToString("0.0")+", touches at "+b.Touch.ToString("0.0")+" m/s after "+b.Time.ToString("0")+" s, "+b.Ahead.ToString("0")+" m ahead");
@@ -35,4 +37,8 @@ static class T {
     Full("land 18 squads",0,0,0,0,false,144,0,true); Full("land 3 SA-9",3,5.65,0.3,2.83,true,57,-6.3+2.83,true); Full("land 2 Ural",2,7.51,0.3,3.76,true,72,-6.3+3.75,true);
     Full("land 2 PT-76",2,7.65,0.3,3.83,false,24,-7.2+3.83,true); Full("land 2 BMD-4M",2,6.93,0.3,3.47,false,32,-7.09+3.47,true); Full("land 2 BMP-1",2,6.81,0.3,3.41,false,24,-6.3+3.41,true); Full("land 2 BTR-90",2,7.8,0.3,3.9,false,8,-6.3+3.9,true);
     { double ln,mid; Drop.Line(new double[]{0,1,2},new bool[3],97,600,out ln,out mid); Ok(Math.Abs(ln-194)<1e-6&&Math.Abs(mid-Drop.Green(194,Drop.Throw(Kind.Man,97,600)))<1e-6,"a load of men only: the same line as before"); }
+    // what fits by itself against the loads that were worked out by hand
+    Fits("18 squads",18,0); Fits("3 SA-9",7,3,-2.5,3.15,0,1,7,3); Fits("2 Ural",9,2,-3.87,3.63,0,1,8.4,2); Fits("2 PT-76",3,2,-3.45,4.2,0.9,0,14,3); Fits("2 BMD-4M",4,2,-3.13,3.8,0.79,0,13.5,7);
+    Fits("2 BMP-1",3,2,-3.42,3.39,0,0,13,11); Fits("2 BMP-2",3,2,-3.36,3.36,0,0,14.3,11); Fits("2 BTR-90",1,2,-3.84,3.96,0,0,21,11);
+    Fits("1 T-54",11,1,-3.27,5.86,2.8,0,36,4); Fits("2 T-54: too heavy",-1,2,-3.27,5.86,2.8,0,36,4); Full("land a T-54",1,9.13,0.3,3.33,false,88,-9.1+5.8,true);
     Console.WriteLine(bad==0?"ALL PASS":bad+" FAILED"); return bad; } }

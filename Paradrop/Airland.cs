@@ -69,7 +69,7 @@ namespace Paradrop
             h.Patch(m, new HarmonyMethod(typeof(LandHooks), nameof(LandHooks.TransitionPrefix)));
             var taxi = AccessTools.Method(typeof(ClearRunway), "onFixedUpdate");
             if (taxi != null) h.Patch(taxi, null, new HarmonyMethod(typeof(LandHooks), nameof(LandHooks.TaxiPostfix)));
-            Log.LogInfo("Landing loads: " + string.Join(", ", new List<string>(Hauls.Keys).ToArray()));
+            Log.LogInfo("Landing loads: " + string.Join(", ", new List<string>(Hauls.Keys).ToArray()) + ", and those written in the mods' files");
         }
 
         internal static Landing LandOf(ObjectBase o)
@@ -78,7 +78,7 @@ namespace Paradrop
             if (a == null || a._obp == null || a._obp._objectIniName == null) return null;
             Landing g; Haul l;
             if (Landings.TryGetValue(a, out g)) return g;
-            if (!Hauls.TryGetValue(a._obp._objectIniName + "/" + a._obp._loadoutVariant, out l)) return null;
+            if (!HaulOf(a._obp._objectIniName, a._obp._loadoutVariant, out l)) return null;
             g = new Landing { A = a, L = l, S = new Stick { A = a, H = Down, Dir = Vector3.forward } };
             Keys k; if (Loaded.TryGetValue(a, out k)) g.Auto = k.Land;
             string lack = null; g.Squads = l.Squads;
@@ -92,7 +92,7 @@ namespace Paradrop
             return Landings[a] = g;
         }
 
-        static void LandReset() { LandHooks.Speeds.Clear(); if (Landings.Count == 0) return; foreach (var g in Landings.Values) foreach (var i in g.Men) if (i.Fig != null) Destroy(i.Fig.gameObject); Landings.Clear(); taken.Clear(); nextLand = 0; landShown = null; }
+        static void LandReset() { LandHooks.Speeds.Clear(); written.Clear(); if (Landings.Count == 0) return; foreach (var g in Landings.Values) foreach (var i in g.Men) if (i.Fig != null) Destroy(i.Fig.gameObject); Landings.Clear(); taken.Clear(); nextLand = 0; landShown = null; }
 
         // once a second: the load is entered in the aircraft's list, and those with Airland_Auto=True are sent to land
         static void LandScan()

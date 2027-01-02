@@ -98,6 +98,22 @@ internal static class Deck
     // beside a vehicle of at most 2.72 m there is half a metre on each side: one man behind the other along the wall. Not symmetrical, because he holds his rifle on one side
     const double Left = -1.51, Right = 1.65;
 
+    // what fits in the Il-76 to land with: room on the floor, people and weight. cars: each one's ends from its zero point (back is negative, nose positive), how far its gun may reach
+    // out over the shut ramp, 1 if men can stand beside it, its weight in tons, the people in it
+    public const double Most = 145, Tons = 48, Front = 11.3, First = -6.3, Between = 0.3, Row = 0.6;
+    public static double Rear(System.Collections.Generic.List<double[]> cars) { double z = First - (cars.Count > 0 ? cars[0][2] : 0); foreach (var c in cars) z += c[1] - c[0] + Between; return z; }
+    public static int Squads(System.Collections.Generic.List<double[]> cars)
+    {
+        double z = First - (cars.Count > 0 ? cars[0][2] : 0), tons = 0, people = 0; int room = 0;
+        var beside = new System.Collections.Generic.List<double[]>();
+        foreach (var c in cars) { double from = z; z += c[1] - c[0]; if (c[3] > 0) beside.Add(new[] { from, z }); z += Between; tons += c[4]; people += c[5]; }
+        double block = cars.Count > 0 ? z + 0.2 : First;
+        for (double y = First; y <= Math.Min(Front, block - 0.5) + 0.02; y += Row) foreach (var b in beside) if (y >= b[0] - 0.3 && y <= b[1] + 0.3) { room += 2; break; }
+        for (double y = block; y <= Front + 0.02; y += Row) room += 5;
+        if (z - Between > Front || tons > Tons || people > Most) return -1;      // the vehicles alone are too much
+        return (int)Math.Min(room / 8, Math.Min((Most - people) / 8, Tons - tons));          // a squad with its kit: 1 t
+    }
+
     // the first n places from the ramp forward. beside: z from, z to of each vehicle that is narrow enough to stand by; block: from here on the floor is free, five abreast
     public static System.Collections.Generic.List<Place> Places(int n, double from, double block, double front, double rows, System.Collections.Generic.List<double[]> beside)
     {
