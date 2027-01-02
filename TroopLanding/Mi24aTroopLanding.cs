@@ -115,6 +115,8 @@
 // 0.9.26: the MH-6 Little Bird (usa_mh6, mod usa_littlebird). Six men sit outside on two benches, three on each side, and step off on both sides at once. "Assault2000" carries
 //        us_2000_squad6, "Assault2025" us_2025_squad6: the first six men of us_2000_squad and us_2025_squad, same OBJ and run file, as the squads of five. A helicopter with
 //        several loads of men has a set of seated figures for each: mh6_man01_2000, mh6_man01_2025 and so on, the ending is that of the loadout "Assault...".
+// 0.9.30: the window takes clicks over the maximised map too (reported on the Workshop). The game's interface (Noesis) takes every click that lies over something of its own, and the map is
+//        such a thing. While the mouse is over the window the plugin sets the game's own switch for that, MouseControlState.setMouseIsOverUIWindow, as the game's debug windows do.
 // 0.9.29: picking troops up again (asked for on the Workshop). "Pick up troops" (Ctrl+Alt+L, or TroopLanding_PickUp=True in a mission): the helicopter lands beside the nearest own squad
 //        that fits, near its last waypoint if it has one; the men run to the doors, climb in, the squad leaves the map (the game's own despawnObject) and the helicopter takes off. Several
 //        squads within 200 m are taken one after another while there is room. It can land them again. Helicopters with seated figures only take their own kind of squad.
@@ -616,7 +618,7 @@ namespace Mi24aTroopLanding
         public float Out, Swing, Fall;       // side; 0..1 from the bench to the rope; metres slid
     }
 
-    [BepInPlugin(Id, "Helicopter Troop Landing", "0.9.29")]
+    [BepInPlugin(Id, "Helicopter Troop Landing", "0.9.30")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Id = "se.thomas.mi24atrooplanding";
@@ -755,7 +757,7 @@ namespace Mi24aTroopLanding
             Patch(h, AccessTools.Method(typeof(LandUnit), "OnFixedUpdate"), nameof(Hooks.SquadPostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "WriteUnitData"), nameof(Hooks.WritePostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "LoadAdditionalUnitData"), nameof(Hooks.LoadPostfix));
-            Log.LogInfo("Helicopter Troop Landing 0.9.29 loaded. Helicopters: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ". Vehicles: " + string.Join(", ", new List<string>(VTypes.Keys).ToArray()));
+            Log.LogInfo("Helicopter Troop Landing 0.9.30 loaded. Helicopters: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ". Vehicles: " + string.Join(", ", new List<string>(VTypes.Keys).ToArray()));
         }
 
         static void Patch(Harmony h, MethodInfo m, string post)
@@ -920,6 +922,7 @@ namespace Mi24aTroopLanding
 
         void Update()
         {
+            Hover();                                                    // always, also outside a mission: it must be able to let go
             if (updateBroken) return;
             try
             {
@@ -2668,6 +2671,7 @@ namespace Mi24aTroopLanding
                 else if (heli) w = GUILayout.Window(0x4D3234, w, Draw, "Troop landing", GUILayout.Width(300));
                 else w = GUILayout.Window(0x4D3235, w, DrawV, "Troop dismount", GUILayout.Width(300));
                 window = windowV = w;                                       // one place for both
+                drawn = Time.frameCount;
                 if (folding) { folding = false; cOpen.Value = !cOpen.Value; window.width = windowV.width = 300; window.height = windowV.height = 10; }
                 if (!Input.GetMouseButton(0) && (cX.Value != (int)w.x || cY.Value != (int)w.y)) { cX.Value = (int)w.x; cY.Value = (int)w.y; }
                 GUI.matrix = old;
@@ -2678,6 +2682,21 @@ namespace Mi24aTroopLanding
                 guiBroken = true;
                 Log.LogError("Panel switched off after an error (the key still works): " + e);
             }
+        }
+
+        // ---- mouse over the window: the game's interface leaves it alone meanwhile
+        bool hover; float hoverNext; int drawn = -10;
+        void Hover()
+        {
+            float k = Mathf.Max(1f, Screen.height / 1080f);
+            Vector3 m = Input.mousePosition;
+            bool there = !guiBroken && Time.frameCount - drawn <= 2 && window.Contains(new Vector2(m.x / k, (Screen.height - m.y) / k));
+            bool held = Input.GetMouseButton(0) || Input.GetMouseButton(1);
+            bool want = held ? hover && !guiBroken && Time.frameCount - drawn <= 2 : there;      // not in the middle of a drag, neither the game's nor ours
+            if (want == hover && !(want && Time.unscaledTime > hoverNext)) return;               // said again now and then, in case the game has reset it
+            hover = want; hoverNext = Time.unscaledTime + 0.5f;
+            try { if (Singleton<MouseControlState>.InstanceExists(false)) Singleton<MouseControlState>.Instance.setMouseIsOverUIWindow(want); }
+            catch (Exception e) { hoverNext = float.MaxValue; Log.LogWarning("Mouse over the window: " + e.Message); }
         }
 
         bool folding;
