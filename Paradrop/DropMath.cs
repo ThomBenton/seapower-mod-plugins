@@ -59,6 +59,67 @@ internal static class Drop
 
     // how far before the drop point the first one leaves, so that the middle of the line lands on it
     public static double Green(double length, double ahead) { return length / 2 + ahead; }
+
+    // the line they come down in, metres along the track from where the first one leaves: its length and its middle. Vehicles and men are thrown differently far
+    public static void Line(double[] outs, bool[] car, double speed, double height, out double length, out double middle)
+    {
+        double near = 1e9, far = -1e9, tc = -1, tm = -1;
+        for (int i = 0; i < outs.Length; i++)
+        {
+            double t = car[i] ? (tc < 0 ? tc = Throw(Kind.Vehicle, speed, height) : tc) : (tm < 0 ? tm = Throw(Kind.Man, speed, height) : tm);
+            near = Math.Min(near, outs[i] * speed + t); far = Math.Max(far, outs[i] * speed + t);
+        }
+        if (outs.Length == 0) near = far = 0;
+        length = far - near; middle = (near + far) / 2;
+    }
+
+    // when each man reaches the edge of the ramp. They stand in this order, dist metres from the edge, start walking at t0 or as soon after as there is room for them,
+    // and leave in files (lane): per seconds between two men of a file, any seconds between any two men
+    public static double[] Exits(double[] dist, int[] lane, double t0, double walk, double per, double any)
+    {
+        var o = new double[dist.Length]; double last = -1e9; var of = new System.Collections.Generic.Dictionary<int, double>();
+        for (int i = 0; i < o.Length; i++)
+        {
+            double t = Math.Max(t0 + dist[i] / walk, last + any), b;
+            if (of.TryGetValue(lane[i], out b)) t = Math.Max(t, b + per);
+            o[i] = last = of[lane[i]] = t;
+        }
+        return o;
+    }
+}
+
+// where a man stands in the hold, and the file he leaves by; metres in the aircraft's frame, x to the right, z forward
+internal struct Place { public double X, Z, LaneX; public int Lane; }
+
+internal static class Deck
+{
+    public const double Yaw = 210;                                            // he stands turned 30 degrees from straight aft: 0.6 m wide with his rifle, against 0.8 m
+    static readonly double[] Abreast = { -1.40, -0.68, 0.04, 0.76, 1.48 }, Files = { -1.3, -0.65, 0, 0.65, 1.3 };
+    // beside a vehicle of at most 2.72 m there is half a metre on each side: one man behind the other along the wall. Not symmetrical, because he holds his rifle on one side
+    const double Left = -1.51, Right = 1.65;
+
+    // the first n places from the ramp forward. beside: z from, z to of each vehicle that is narrow enough to stand by; block: from here on the floor is free, five abreast
+    public static System.Collections.Generic.List<Place> Places(int n, double from, double block, double front, double rows, System.Collections.Generic.List<double[]> beside)
+    {
+        var all = new System.Collections.Generic.List<Place>();
+        for (int close = 0; close < 12; close++, rows *= 0.94)                // not enough room (a vehicle that turned out longer): closer together
+        {
+            all.Clear(); int row = 0;
+            for (double z = from; z <= Math.Min(front, block - 0.5) + 0.02; z += rows)
+                foreach (var b in beside) if (z >= b[0] - 0.3 && z <= b[1] + 0.3)
+                {
+                    bool outer = row++ % 2 == 0;
+                    all.Add(new Place { X = Left, Z = z, LaneX = outer ? -1.3 : -0.45, Lane = outer ? 0 : 1 });
+                    all.Add(new Place { X = Right, Z = z, LaneX = outer ? 1.3 : 0.45, Lane = outer ? 4 : 3 });
+                    break;
+                }
+            for (double z = block; z <= front + 0.02; z += rows) for (int k = 0; k < 5; k++) all.Add(new Place { X = Abreast[k], Z = z, LaneX = Files[k], Lane = k });
+            if (all.Count >= n) break;
+        }
+        while (all.Count < n) all.Add(all.Count > 4 ? all[all.Count - 5] : new Place { Z = front, Lane = 2 });
+        all.RemoveRange(n, all.Count - n);
+        return all;
+    }
 }
 
 // who holds an airfield: enough of ours, none of theirs, for long enough

@@ -1,8 +1,9 @@
 // Airland - landing with a load (part of the Paradrop plugin since 0.6.0; own code, written against the game's Seapower-Scripts.dll 0.9.3).
 // The Il-76 lands at an airfield the game's own way: approach, rollout, taxi to its parking place. There the game would turn it round and take it into the
 // hangar. This holds it before that turn (its tail still points back along the taxiway), lowers the ramp, lets the load out, raises the ramp and lets the game go on.
-// Vehicles stand facing the ramp and drive out forwards; the men walk out four abreast behind them and gather by squads. Places are chosen clear of the taxiways,
+// Vehicles stand facing the ramp and drive out forwards; the men stand beside and ahead of them (Deck, in DropMath.cs), walk out when they are gone and gather by squads. Places are chosen clear of the taxiways,
 // of buildings and of other units. All metres here are in the aircraft's own frame (+Z forward, 68 per game unit) unless said otherwise.
+// Since 0.10.0 every load is filled until the floor is full or the official number of 145 soldiers is reached.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -12,7 +13,7 @@ using UnityEngine;
 
 namespace Paradrop
 {
-    internal class Wheels { public string Id, Name; public int Crew; public bool Radar; public float Back, Nose, Over, Half, Stern, Low; public bool Backs; public float Lead, Trail, Belly; }                       // Back, Nose: its ends from its zero point, metres, until it has been measured; Over: gun ahead of the hull; Half: half its wheelbase. Backs: goes out tail first (Nose is then its tail); Lead, Trail: from its zero point to the outermost wheels towards the exit and away from it; Belly: room under it
+    internal class Wheels { public string Id, Name; public int Crew; public bool Radar; public float Back, Nose, Over, Half, Stern, Low; public bool Backs, Slim; public float Lead, Trail, Belly; }                       // Back, Nose: its ends from its zero point, metres, until it has been measured; Over: gun ahead of the hull; Half: half its wheelbase. Backs: goes out tail first (Nose is then its tail); Lead, Trail: from its zero point to the outermost wheels towards the exit and away from it; Belly: room under it; Slim: men can stand beside it
     internal class Haul { public string Title; public Wheels[] Veh = new Wheels[0]; public int Squads, Gunners; public bool Sa7; public int People { get { int n = Squads * 8 + (Sa7 ? 1 : 0); foreach (var v in Veh) n += v.Crew; return n; } } }
 
     internal class Rider { public Wheels D; public LandUnit U; public Item Key; public float Back, Nose, Z0, Gone, Speed; public bool Going, Done; public Vector2 Spot; public Vector2[] Bend; public float[] Far; }
@@ -23,32 +24,32 @@ namespace Paradrop
         public bool Seeded, Auto, Sent, Homeless;
         public int Step;                                                          // 0 not down yet, 1 parked, 2 load made ready, 3 ramp going down, 4 unloading, 5 ramp going up, 6 empty
         public float Clock, Next, Rear; public string Status = "";
-        public List<Rider> Cars = new List<Rider>(); public List<Item> Men = new List<Item>(); public List<Team> Teams = new List<Team>(); public int Squad, Car;
+        public List<Rider> Cars = new List<Rider>(); public List<Item> Men = new List<Item>(); public List<Team> Teams = new List<Team>(); public int Squad, Car, Squads; public List<GeoPosition> Mine = new List<GeoPosition>();
         public bool Walking;
     }
 
     public partial class Plugin
     {
         internal const string KeyLand = "Airland_Auto";
-        const float Wheel = -4.05f, Foot = -16.5f, Tail = -18f, RampTime = 8.5f, CarOnRamp = 2.2f, CarFree = 4.5f, CarBack = 2.6f, Rows = 0.72f;     // Wheel: the ground under the parked aircraft; Foot: from here each man goes his own way
+        const float Wheel = -4.05f, Foot = -16.5f, Tail = -18f, RampTime = 8.5f, CarOnRamp = 2.2f, CarFree = 4.5f, CarBack = 2.6f;     // Wheel: the ground under the parked aircraft; Foot: from here each man goes his own way
         // the hold with the ramp on the ground (Ramp_Down at its end), measured in sov_il76.obj
         static readonly Bay Down = new Bay { Path = new[] { 11f, -1.52f, -3.4f, -1.52f, -7f, -1.92f, -9.1f, -2.47f, -11.75f, -3.90f, -12.3f, Wheel } };
         static readonly Dictionary<string, Haul> Hauls = new Dictionary<string, Haul>
         {
-            { "sov_il76/AirlandTroops", new Haul { Title = "12 rifle squads, 2 with an anti-aircraft gunner", Squads = 12, Gunners = 2 } },
-            { "sov_il76/AirlandAA", new Haul { Title = "2 SA-9, an SA-7 team and a rifle squad", Squads = 1, Sa7 = true, Veh = new[] { Sa9(), Sa9() } } },
-            { "sov_il76/AirlandRadar", new Haul { Title = "a PPRU-1 Dog Ear, an SA-9, an SA-7 team and a rifle squad", Squads = 1, Sa7 = true, Veh = new[] { DogEar(), Sa9() } } },
-            { "sov_il76/AirlandSupply", new Haul { Title = "2 Ural supply trucks and a rifle squad", Squads = 1, Veh = new[] { Ural(), Ural() } } },
-            { "sov_il76/AirlandPT76", new Haul { Title = "2 PT-76 and 2 rifle squads, 1 with an anti-aircraft gunner", Squads = 2, Gunners = 1, Veh = new[] { Pt76(), Pt76() } } },
-            { "sov_il76/AirlandBMD4M", new Haul { Title = "2 BMD-4M and 2 rifle squads, 1 with an anti-aircraft gunner", Squads = 2, Gunners = 1, Veh = new[] { Bmd4m(), Bmd4m() } } },
-            { "sov_il76/AirlandBMP1", new Haul { Title = "2 BMP-1 with their squads", Veh = new[] { Bmp1(), Bmp1() } } },
-            { "sov_il76/AirlandBMP2", new Haul { Title = "2 BMP-2 with their squads", Veh = new[] { Bmp2(), Bmp2() } } },
-            { "sov_il76/AirlandBTR90", new Haul { Title = "2 BTR-90 with their squads", Veh = new[] { Btr90(), Btr90() } } },
+            { "sov_il76/AirlandTroops", new Haul { Title = "18 rifle squads, 3 with an anti-aircraft gunner", Squads = 18, Gunners = 3 } },
+            { "sov_il76/AirlandAA", new Haul { Title = "3 SA-9, an SA-7 team and 7 rifle squads", Squads = 7, Gunners = 1, Sa7 = true, Veh = new[] { Sa9(), Sa9(), Sa9() } } },
+            { "sov_il76/AirlandRadar", new Haul { Title = "a PPRU-1 Dog Ear, an SA-9, an SA-7 team and 5 rifle squads", Squads = 5, Gunners = 1, Sa7 = true, Veh = new[] { DogEar(), Sa9() } } },
+            { "sov_il76/AirlandSupply", new Haul { Title = "2 Ural supply trucks and 9 rifle squads", Squads = 9, Gunners = 1, Veh = new[] { Ural(), Ural() } } },
+            { "sov_il76/AirlandPT76", new Haul { Title = "2 PT-76 and 3 rifle squads, 1 with an anti-aircraft gunner", Squads = 3, Gunners = 1, Veh = new[] { Pt76(), Pt76() } } },
+            { "sov_il76/AirlandBMD4M", new Haul { Title = "2 BMD-4M and 4 rifle squads, 1 with an anti-aircraft gunner", Squads = 4, Gunners = 1, Veh = new[] { Bmd4m(), Bmd4m() } } },
+            { "sov_il76/AirlandBMP1", new Haul { Title = "2 BMP-1 with their squads and 3 more", Squads = 3, Gunners = 1, Veh = new[] { Bmp1(), Bmp1() } } },
+            { "sov_il76/AirlandBMP2", new Haul { Title = "2 BMP-2 with their squads and 3 more", Squads = 3, Gunners = 1, Veh = new[] { Bmp2(), Bmp2() } } },
+            { "sov_il76/AirlandBTR90", new Haul { Title = "2 BTR-90 with their squads and 1 more", Squads = 1, Veh = new[] { Btr90(), Btr90() } } },
         };
-        static Wheels Sa9() { return new Wheels { Id = "sov_sa9", Name = "SA-9 Gaskin and crew", Crew = 3, Back = -2.5f, Nose = 3.15f, Half = 1.55f }; }
+        static Wheels Sa9() { return new Wheels { Id = "sov_sa9", Name = "SA-9 Gaskin and crew", Crew = 3, Slim = true, Back = -2.5f, Nose = 3.15f, Half = 1.55f }; }
         static Wheels DogEar() { return new Wheels { Id = "sov_ppru1", Name = "PPRU-1 Dog Ear and crew", Crew = 5, Back = -4.9f, Nose = 3.6f, Half = 2.3f, Stern = 4.95f, Low = 0.96f, Radar = true }; }     // 8.5 m long, antenna folded: its radar is off until it has parked
         // the base game's supply truck, measured in its own model: 7.51 x 2.62 m, 2.94 m to the top of the tilt. Forwards the tilt meets the roof over the ramp as the truck tips down, so it backs out
-        static Wheels Ural() { return new Wheels { Id = "wp_car_ural", Name = "Ural supply truck and crew", Crew = 2, Backs = true, Back = -3.87f, Nose = 3.63f, Lead = 2.5f, Trail = 2.7f, Belly = 0.1f }; }
+        static Wheels Ural() { return new Wheels { Id = "wp_car_ural", Name = "Ural supply truck and crew", Crew = 2, Slim = true, Backs = true, Back = -3.87f, Nose = 3.63f, Lead = 2.5f, Trail = 2.7f, Belly = 0.1f }; }
         static Wheels Pt76() { return new Wheels { Id = "wp_lt_pt-76", Name = "PT-76 and crew", Crew = 3, Back = -3.45f, Nose = 4.2f, Over = 0.9f, Half = 2.2f }; }
 
         // these carry eight men each inside (Mi24aTroopLanding lets them out, Ctrl+L)
@@ -80,7 +81,12 @@ namespace Paradrop
             if (!Hauls.TryGetValue(a._obp._objectIniName + "/" + a._obp._loadoutVariant, out l)) return null;
             g = new Landing { A = a, L = l, S = new Stick { A = a, H = Down, Dir = Vector3.forward } };
             Keys k; if (Loaded.TryGetValue(a, out k)) g.Auto = k.Land;
-            string lack = l.Squads > 0 && !Have(Rifles()) ? "the rifle squad" : null;
+            string lack = null; g.Squads = l.Squads;
+            if (l.Squads > 0 && !Have(Rifles()))
+            {
+                if (l.Veh.Length == 0) lack = "the rifle squad";
+                else { g.Squads = 0; Log.LogWarning(a.getUIDAndDisplayName() + ": no rifle squads are in any mod that is switched on, only the vehicles are on board."); }
+            }
             foreach (var v in l.Veh) if (!Have(v.Id)) lack = v.Name.Split(',')[0].Replace(" and crew", "");
             if (lack != null) { g.Step = 6; g.Seeded = true; g.Status = Tell(a, lack); }          // step 6: empty, the game does as it likes with it
             return Landings[a] = g;
@@ -106,9 +112,9 @@ namespace Paradrop
                         if (o._obp._transportCapacity < g.L.People) o._obp._transportCapacity = g.L.People;
                         foreach (var v in g.L.Veh) Enter(g, v.Id, v.Name, v.Crew);
                         if (g.L.Sa7) Enter(g, "wp_sa-7_launcher", "SA-7 team", 1);
-                        for (int i = 0; i < g.L.Squads; i++) { string q = SquadOf(g.L.Squads - i, g.L.Gunners); Enter(g, q, SquadName(q), 8); }
+                        for (int i = 0; i < g.Squads; i++) { string q = SquadOf(g.Squads - i, g.L.Gunners); Enter(g, q, SquadName(q), 8); }
                     }
-                    Log.LogInfo(o.getUIDAndDisplayName() + ": to land with " + g.L.Title + (g.L.Squads > 0 ? " (" + Rifles() + ")" : "") + (g.Auto ? ", goes in by itself" : ""));
+                    Log.LogInfo(o.getUIDAndDisplayName() + ": to land with " + g.L.Title + (g.Squads > 0 ? " (" + Rifles() + ")" : "") + (g.Auto ? ", goes in by itself" : ""));
                 }
                 if (g.Sent && g.Step == 0 && g.A._homeBase == null) { g.Sent = false; g.Status = "Its airfield is lost."; Log.LogInfo(o.getUIDAndDisplayName() + " has lost its airfield"); }
                 if (!g.Sent && g.Step == 0 && g.A._homeBase != null && Returning(g.A)) { g.Sent = true; g.Status = "On its way in."; Log.LogInfo(o.getUIDAndDisplayName() + ": ordered back to " + g.A._homeBase.getUIDAndDisplayName() + " with the game's own order"); }
@@ -159,9 +165,9 @@ namespace Paradrop
             if (g.Step == 1) { if (g.Clock > 3f) { g.Step = 2; g.Clock = 0; g.Next = 0; g.Squad = 0; } return; }
             if (g.Step == 2)
             {
-                // one squad at a time, so that the game does not stop to make twelve at once; the vehicles are measured meanwhile
+                // one squad at a time, so that the game does not stop to make them all at once; the vehicles are measured meanwhile
                 if (g.Car < g.L.Veh.Length) { if (g.Clock >= g.Next) { g.Next = g.Clock + 0.4f; LoadCar(g, g.L.Veh[g.Car++]); } }
-                else if (g.Squad < g.L.Squads + (g.L.Sa7 ? 1 : 0)) { if (g.Clock >= g.Next) { g.Next = g.Clock + 0.2f; LandTeam(g, g.Squad++); } }
+                else if (g.Squad < g.Squads + (g.L.Sa7 ? 1 : 0)) { if (g.Clock >= g.Next) { g.Next = g.Clock + 0.2f; LandTeam(g, g.Squad++); } }
                 else if (g.Clock > 1.5f) { Stow(g); g.Step = 3; g.Clock = 0; g.A.PlayCodeAnim("Ramp_Down", true); g.Status = "Ramp going down."; }
                 foreach (var c in g.Cars) Drive(g, c, 0);
                 return;
@@ -184,7 +190,8 @@ namespace Paradrop
                 g.Step = 5; g.Clock = 0; g.A.PlayCodeAnim("Ramp_Up", true); g.Status = "Ramp going up.";
                 g.A.GroundCargoManifest.Clear(); g.A._obp.CurrentTransportedOnBoard.Value = 0;
             }
-            else if (g.Step == 5 && g.Clock > RampTime) { g.Step = 6; g.Status = "Empty."; Log.LogInfo(g.A.getUIDAndDisplayName() + " is empty and goes on to its hangar"); }
+            else if (g.Step == 5 && g.Clock > RampTime) { g.Step = 6; g.Status = "Empty."; foreach (var t in g.Mine) taken.Remove(t); g.Mine.Clear();      // what still stands there is found by itself (Free)
+                Log.LogInfo(g.A.getUIDAndDisplayName() + " is empty and goes on to its hangar"); }
         }
 
         // ---------------------------------------------------------------- the load in the hold
@@ -216,12 +223,17 @@ namespace Paradrop
         {
             foreach (var c in g.Cars) Measure(c);
             Line(g);
-            float front = g.Cars.Count > 0 ? g.Rear + 0.2f : -6.2f;
-            int row = 0, rows = (g.Men.Count + 3) / 4;
-            if (rows > 0 && front + (rows - 1) * Rows > 11f) front = Mathf.Max(-6.2f, 11f - (rows - 1) * Rows);
-            foreach (var i in g.Men) { i.X = -1.35f + 0.9f * (row % 4); i.SlotZ = front + (row / 4) * Rows; row++; i.Exit = Vector3.zero; Walk(g, i, 0); }
-            Log.LogInfo(string.Format(CultureInfo.InvariantCulture, "{0}: {1} vehicles and {2} men stand in the hold, from {3:0.0} to {4:0.0} m", g.A.getUIDAndDisplayName(), g.Cars.Count, g.Men.Count,
-                g.Cars.Count > 0 ? g.Cars[0].Z0 - g.Cars[0].Nose : front, rows > 0 ? front + (rows - 1) * Rows : g.Rear));
+            var beside = new List<double[]>();
+            foreach (var c in g.Cars) if (c.D.Slim) beside.Add(new double[] { c.Z0 - c.Nose, c.Z0 - c.Back });
+            var p = Deck.Places(g.Men.Count, -6.3, g.Cars.Count > 0 ? g.Rear + 0.2 : -6.3, 11.3, CloseRows, beside);
+            for (int k = 0; k < p.Count; k++)
+            {
+                var i = g.Men[k];
+                i.StandX = (float)p[k].X; i.X = (float)p[k].LaneX; i.SlotZ = (float)p[k].Z; i.Yaw = (float)Deck.Yaw; i.Exit = Vector3.zero;
+                Walk(g, i, 0);
+            }
+            Log.LogInfo(string.Format(CultureInfo.InvariantCulture, "{0}: {1} vehicles and {2} men stand in the hold, the vehicles up to {3:0.0} m, the men from {4:0.0} to {5:0.0} m", g.A.getUIDAndDisplayName(), g.Cars.Count, g.Men.Count,
+                g.Rear, p.Count > 0 ? p[0].Z : 0, p.Count > 0 ? p[p.Count - 1].Z : 0));
         }
 
         static void Measure(Rider c)
@@ -245,8 +257,8 @@ namespace Paradrop
 
         static void LandTeam(Landing g, int no)
         {
-            bool sa7 = g.L.Sa7 && no == g.L.Squads;                               // after the squads: his figure uses their paint
-            string id = sa7 ? "wp_sa-7_launcher" : SquadOf(g.L.Squads - no, g.L.Gunners); int men = sa7 ? 1 : 8;
+            bool sa7 = g.L.Sa7 && no == g.Squads;                               // after the squads: his figure uses their paint
+            string id = sa7 ? "wp_sa-7_launcher" : SquadOf(g.Squads - no, g.L.Gunners); int men = sa7 ? 1 : 8;
             Vector2 at = Place(g, 5f, null);
             g.S.Dir = Flat(In(g, at.x, 0, at.y) - In(g, 0, 0, Tail)).normalized;
             var t = new Team { Id = sa7 ? Rifles() : id, Total = men, Made = true, U = Make(g.S, id, In(g, at.x, Wheel, at.y)) };
@@ -365,7 +377,7 @@ namespace Paradrop
                     }
                     else foreach (var c in g.Cars) if (ToLine(new Vector3(c.Spot.x, 0, c.Spot.y), new Vector3(0, 0, Foot), new Vector3(at.x, 0, at.y)).magnitude < 6f) ok = false;      // the men's way does not go through a vehicle that came out before them
                     if (!ok) continue;
-                    taken.Add(Geo(p)); return at;
+                    { var here = Geo(p); taken.Add(here); g.Mine.Add(here); } return at;
                 }
             Log.LogWarning(g.A.getUIDAndDisplayName() + ": no good place found for a unit, it stops behind the tail");
             return new Vector2(0, -45 - 12 * taken.Count);
@@ -493,8 +505,8 @@ namespace Paradrop
             {
                 float z = i.SlotZ - i.Gone;
                 if (i.Fig == null) return;
-                i.Fig.position = On(g, new Vector2(i.X, z));
-                i.Fig.rotation = Quaternion.LookRotation(-Flat(g.A.transform.forward).normalized, Vector3.up);
+                i.Fig.position = On(g, new Vector2(Mathf.Lerp(i.StandX, i.X, i.Gone / 3f), z));
+                i.Fig.rotation = Quaternion.LookRotation(Flat(g.A.transform.forward).normalized, Vector3.up) * Quaternion.Euler(0, Mathf.Lerp(i.Yaw, 180f, i.Gone / 0.8f), 0);
                 Show(i, i.Gone > 0 ? Figures.Run(i.Gone + i.No * 0.7f) : Figures.Run(0), GameTime.deltaTime);
                 return;
             }
@@ -557,7 +569,7 @@ namespace Paradrop
                 for (int i = 0; can && i < all.Count && i < 5; i++)
                     if (GUILayout.Button("Land at " + all[i].DisplayNameFull + ", " + (Far(g, all[i]) / 1000f).ToString("0") + " km")) Send(g, all[i]);
                 GUI.DragWindow();
-            }, "Landing", GUILayout.Width(300));
+            }, "Landing", GUILayout.Width(300)); Seen(2, landWindow);
             GUI.matrix = old;
         }
     }

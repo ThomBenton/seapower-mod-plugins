@@ -215,6 +215,7 @@ namespace Paradrop
                 if (s.Grip.Ready && GUILayout.Button("Not now")) s.Later = true;
                 GUI.DragWindow();
             }, "Airfield", GUILayout.Width(320));
+            Seen(3, siegeWindow);
             GUI.matrix = old;
         }
 

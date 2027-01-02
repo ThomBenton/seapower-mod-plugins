@@ -3,6 +3,22 @@ static class T {
   static int bad;
   static void Ok(bool c, string s){ Console.WriteLine((c?"ok   ":"FAIL ")+s); if(!c) bad++; }
   static Body Land(Kind k,double v,double h,double dt,out double sink){ var b=new Body(k,v,h); sink=0; double t=0; while(!b.Down&&t<2000){ if(b.Height<200&&b.Height>60) sink=-b.Vy; b.Step(dt,b.Height); t+=dt; } return b; }
+  // the loads of sov_il76: every man has a place without standing closer than planned, and they leave in order, with room between them
+  static void Full(string name, int cars, double len, double gap, double nose, bool slim, int men, double firstCar, bool land){
+    var beside=new System.Collections.Generic.List<double[]>(); double z=firstCar, block=-6.3, last=0;
+    for(int i=0;i<cars;i++){ if(slim) beside.Add(new[]{z-len/2,z+nose}); block=z+nose+0.5; last=i*3; z+=len+gap; }
+    var p=Deck.Places(men,-6.3,block,11.3,0.6,beside); double near=9; int inFront=0;
+    for(int i=0;i<p.Count;i++){ if(p[i].Z>=block-0.01) inFront++; for(int j=0;j<i;j++) near=Math.Min(near,Math.Sqrt(Math.Pow(p[i].X-p[j].X,2)+Math.Pow(p[i].Z-p[j].Z,2))); }
+    Ok(p.Count==men&&near>0.595&&p[men-1].Z<11.33,name+": "+men+" men stand, "+inFront+" ahead of the vehicles, nearest two "+near.ToString("0.00")+" m, last at "+p[men-1].Z.ToString("0.0")+" m");
+    if(land) return;
+    double lip=-11.7, walk=cars>0?3:1.8; var d=new double[men]; var lane=new int[men]; for(int i=0;i<men;i++){ d[i]=p[i].Z-lip; lane[i]=p[i].Lane; }
+    double t0=cars>0?last:-d[0]/walk; var o=Drop.Exits(d,lane,t0,walk,0.4,0.08); bool ok=true; var of=new double[5]; for(int i=0;i<5;i++) of[i]=-99;
+    for(int i=0;i<men;i++){ if(o[i]-d[i]/walk<t0-1e-9) ok=false; if(i>0&&o[i]-o[i-1]<0.0799) ok=false; if(o[i]-of[lane[i]]<0.3999) ok=false; of[lane[i]]=o[i]; }
+    // nobody walks through the man ahead of him in his file: still behind him whenever both are on the way
+    for(int i=0;i<men;i++) for(int j=0;j<i;j++) if(lane[i]==lane[j]) for(double t=t0;t<o[j];t+=0.1){ double a=Math.Min(d[i],(o[i]-t)*walk), b=Math.Min(d[j],(o[j]-t)*walk); if(a-b<0.5) { ok=false; } }
+    var outs=new double[cars+men]; var car=new bool[cars+men]; for(int i=0;i<cars;i++){ outs[i]=i*3; car[i]=true; } for(int i=0;i<men;i++) outs[cars+i]=o[i];
+    double l,m; Drop.Line(outs,car,97,600,out l,out m); Ok(ok,name+": last one out after "+o[men-1].ToString("0.0")+" s, they come down over "+l.ToString("0")+" m");
+  }
   static int Main(){
     double s; var m=Land(Kind.Man,97,600,0.02,out s); Ok(m.Down&&m.Touch>4.5&&m.Touch<6.5,"man touches at "+m.Touch.ToString("0.0")+" m/s after "+m.Time.ToString("0")+" s, "+m.Ahead.ToString("0")+" m ahead");
     var b=Land(Kind.Vehicle,97,600,0.02,out s); Ok(b.Down&&b.Touch<2.5&&s>16&&s<20,"BMD-1 sinks "+s.ToString("0.0")+", touches at "+b.Touch.ToString("0.0")+" m/s after "+b.Time.ToString("0")+" s, "+b.Ahead.ToString("0")+" m ahead");
@@ -14,4 +30,9 @@ static class T {
     var low=new Body(Kind.Man,97,20); double tt=0; while(!low.Down&&tt<60){ low.Step(0.02,low.Height); tt+=0.02; } Ok(low.Down&&!double.IsNaN(low.Ahead),"a drop far too low still ends");
     var g=new Grip(); for(int i=0;i<59;i++) g.Step(2,0,1); Ok(!g.Ready,"airfield: not ready after 59 s"); g.Step(2,0,1); Ok(g.Ready,"ready after 60 s"); g.Step(2,1,1); Ok(!g.Ready&&g.Held==0,"an enemy coming back starts it over");
     for(int i=0;i<60;i++) g.Step(1,0,1); Ok(!g.Ready,"one unit is not enough"); for(int i=0;i<12;i++) g.Step(3,0,5); Ok(g.Ready,"ready at fast time"); g.Step(1,0,1); Ok(!g.Ready,"lost when one of the two leaves"); g.Hold=0; g.Step(2,0,0); Ok(g.Ready,"no waiting when set to 0");
+    Full("Paradrop",0,0,0,0,false,120,0,false); Full("3 BMD-1",3,5.4,0.4,2.72,true,64,-4.2,false); Full("3 BMD-2",3,5.41,0.4,3.28,true,56,-4.2,false); Full("2 BMD-4M",2,6.16,0.15,3.8,false,40,-4.2,false); Full("2 BMP-1",2,6.75,0.15,3.39,false,40,-4.2,false);
+    Full("2 BTR-ZD and a BTR-D",3,5.88,0.15,2.93,true,56,-4.2,false); Full("3 BTR-D",3,5.88,0.15,2.93,true,56,-4.2,false); Full("3 2S9",3,6.02,0.15,3.01,true,56,-4.2,false);
+    Full("land 18 squads",0,0,0,0,false,144,0,true); Full("land 3 SA-9",3,5.65,0.3,2.83,true,57,-6.3+2.83,true); Full("land 2 Ural",2,7.51,0.3,3.76,true,72,-6.3+3.75,true);
+    Full("land 2 PT-76",2,7.65,0.3,3.83,false,24,-7.2+3.83,true); Full("land 2 BMD-4M",2,6.93,0.3,3.47,false,32,-7.09+3.47,true); Full("land 2 BMP-1",2,6.81,0.3,3.41,false,24,-6.3+3.41,true); Full("land 2 BTR-90",2,7.8,0.3,3.9,false,8,-6.3+3.9,true);
+    { double ln,mid; Drop.Line(new double[]{0,1,2},new bool[3],97,600,out ln,out mid); Ok(Math.Abs(ln-194)<1e-6&&Math.Abs(mid-Drop.Green(194,Drop.Throw(Kind.Man,97,600)))<1e-6,"a load of men only: the same line as before"); }
     Console.WriteLine(bad==0?"ALL PASS":bad+" FAILED"); return bad; } }
