@@ -116,6 +116,8 @@
 //        us_2000_squad6, "Assault2025" us_2025_squad6: the first six men of us_2000_squad and us_2025_squad, same OBJ and run file, as the squads of five. A helicopter with
 //        several loads of men has a set of seated figures for each: mh6_man01_2000, mh6_man01_2025 and so on, the ending is that of the loadout "Assault...".
 // 0.9.32: no error in the log any more when the window is opened or folded.
+// 0.10.2: the Swedish Hkp 4A, 4B, 4C and 4D (swe_hkp4a to swe_hkp4d, mod swe_hkp4; Boeing Vertol 107). The upper hatch goes up into the tail, the ramp drops to the ground and three
+//        squads walk out in two files. "Assault" carries swe_squad (about 1970), "Assault2000" swe_2000_squad (M90).
 // 0.10.1: the Swedish Hkp 3B and Hkp 3C (swe_hkp3b, swe_hkp3c, mod swe_hkp3; Agusta-Bell 204B). Both sliding doors come a little out of their frames and run aft along the narrowing
 //        hull (Move with Turn), eight men get out on both sides. "Assault" carries swe_squad (about 1970), "Assault2000" swe_2000_squad (M90), which is a new squad here.
 // 0.10.0: loads of helicopters, and the squad and doors of armoured vehicles, can be written in the mods' own files (Written.cs): another mod can give a helicopter a loadout
@@ -592,6 +594,24 @@ namespace Mi24aTroopLanding
             Gear = false, Fast = 50f, Nose = 1.49f, Main = -0.27f, Track = 1.28f,
             Exits = new[] { Hkp3Door(-1), Hkp3Door(1) }
         };
+        // Hkp 4A-D (Boeing Vertol 107): the ramp is hinged at the cabin floor (z -3.47 m) and drops 39 degrees, its tip on the ground at z -5.0 m; the upper hatch swings up into the tail.
+        // The tail is 2.3 m above the ground at its end, so the men walk straight out aft under it and then turn. Rotors of 15.24 m at z 5.05 and -5.04 m. Zero point 2.00 m above the ground.
+        static readonly Layout Hkp4 = new Layout
+        {
+            Doors = new[] { "hkp4_ramp", "hkp4_hatch" }, Open = new Vector3[2],
+            Axes = new[] { Vector3.right, Vector3.right }, Turn = new[] { -39f, -30f }, From = new[] { 0.4f, 0f }, To = new[] { 1f, 0.5f },
+            Move = new[] { Vector3.zero, new Vector3(0, 0.75f, 0.75f) }, Seconds = 5f, Zone = 20f,
+            Gear = false, Fast = 55f, Nose = 5.05f, Main = -2.50f, Track = 1.95f,
+            Exits = new Exit[0],
+            Rear = new Rear
+            {
+                FloorY = -1.22f, SillZ = -3.47f, FootZ = -5.00f, InsideZ = -1.0f, RampX = 0.42f, Clear = 16f, Slope = 0.066f,
+                // beyond the rotors, port and starboard in turn; the outer ring where the inner one is bad ground
+                Spots = new[] { new Vector2(-19, -4), new Vector2(19, -4), new Vector2(-19, -15), new Vector2(19, -15), new Vector2(-19, 7), new Vector2(19, 7),
+                                new Vector2(-30, -4), new Vector2(30, -4), new Vector2(-30, -15), new Vector2(30, -15), new Vector2(-30, 7), new Vector2(30, 7) },
+                Way = new[] { new Vector2(0.50f, -7.3f), new Vector2(2.2f, -8.6f), new Vector2(8.5f, -8.6f) }
+            }
+        };
         static Exit Hkp3Door(int side)
         {
             return new Exit
@@ -616,7 +636,7 @@ namespace Mi24aTroopLanding
                 Round = new[] { new Vector2(2.4f, 2.2f), new Vector2(2.1f, 3.5f), new Vector2(1.0f, 4.2f), new Vector2(-1.0f, 4.4f) }, Ground = new Vector2(4.5f, 0.1f)
             };
         }
-        internal static Layout Of(string id) { return id == "swe_hkp3b" || id == "swe_hkp3c" ? Hkp3 : id == "usa_mh6" ? Mh6 : id == "usa_uh1d" || id == "usa_uh1h" ? Uh1 : id == "sov_mi24a" ? Mi24a : id == "sov_mi4a" ? Mi4a : id == "sov_mi6" ? Mi6 : id == "sov_mi8tv" ? Mi8tv : id == "sov_mi26" ? Mi26 : id == "pol_mi2urn" ? Mi2 : id == "sov_mi24d" ? Mi24d : null; }
+        internal static Layout Of(string id) { return id == "swe_hkp4a" || id == "swe_hkp4b" || id == "swe_hkp4c" || id == "swe_hkp4d" ? Hkp4 : id == "swe_hkp3b" || id == "swe_hkp3c" ? Hkp3 : id == "usa_mh6" ? Mh6 : id == "usa_uh1d" || id == "usa_uh1h" ? Uh1 : id == "sov_mi24a" ? Mi24a : id == "sov_mi4a" ? Mi4a : id == "sov_mi6" ? Mi6 : id == "sov_mi8tv" ? Mi8tv : id == "sov_mi26" ? Mi26 : id == "pol_mi2urn" ? Mi2 : id == "sov_mi24d" ? Mi24d : null; }
     }
 
     // one man on his way from the cabin door to his place in the squad
@@ -643,7 +663,7 @@ namespace Mi24aTroopLanding
         public float Out, Swing, Fall;       // side; 0..1 from the bench to the rope; metres slid
     }
 
-    [BepInPlugin(Id, "Helicopter Troop Landing", "0.10.1")]
+    [BepInPlugin(Id, "Helicopter Troop Landing", "0.10.2")]
     public partial class Plugin : BaseUnityPlugin
     {
         public const string Id = "se.thomas.mi24atrooplanding";
@@ -686,7 +706,7 @@ namespace Mi24aTroopLanding
             if (AppDomain.CurrentDomain.GetData(Id) != null) { updateBroken = guiBroken = true; Log.LogInfo("Already running from another mod, this copy stays off."); return; }
             AppDomain.CurrentDomain.SetData(Id, "running");
             AppDomain.CurrentDomain.SetData(Id + ".squads", string.Join(",", Figures.Handled));
-            cTypes = Config.Bind("Landing", "Helicopters", "sov_mi24a=sov_squad*8", "Helicopter=land unit*men in it*number of units[+cargo unit*crew...], separated by commas. sov_mi24a=sov_squad*8, sov_mi4a=sov_squad*8*2, sov_mi6=sov_squad*8*6+wp_sa-7_launcher*3+sov_zu23*5, sov_mi8tv=sov_squad*8*3, sov_mi26=era_squad*8*4 (era_squad: soldiers of the mission's year), pol_mi2urn=sov_squad*8, sov_mi24d=sov_squad*8, sov_mi24d/AssaultModern=rus_squad*8, sov_mi24d/Assault1970=sov_1970_squad*8 and sov_mi24d/Assault2000=rus_2000_squad*8, sov_mi6/Assault1970, /Assault2000 and /AssaultModern (as sov_mi6 with sov_1970_squad, rus_2000_squad, rus_squad), usa_uh1d and usa_uh1h=us_cav_squad*8, swe_hkp3b and swe_hkp3c=swe_squad*8 and with /Assault2000=swe_2000_squad*8, and for every helicopter with sov_squad also /Assault1970, /Assault2000 and /AssaultModern (the same load with sov_1970_squad, rus_2000_squad or rus_squad) are always there unless given here; other helicopters have no known doors. Cargo units only leave helicopters with a rear ramp (Mi-6A, Mi-26). Land vehicles are given the same way (swe_pbv302=swe_squad*8, sov_btr152, sov_btr152v, sov_btr152v1 and sov_btre152v=sov_squad*8*2 and sov_btr152k1=sov_squad*8 are always there).");
+            cTypes = Config.Bind("Landing", "Helicopters", "sov_mi24a=sov_squad*8", "Helicopter=land unit*men in it*number of units[+cargo unit*crew...], separated by commas. sov_mi24a=sov_squad*8, sov_mi4a=sov_squad*8*2, sov_mi6=sov_squad*8*6+wp_sa-7_launcher*3+sov_zu23*5, sov_mi8tv=sov_squad*8*3, sov_mi26=era_squad*8*4 (era_squad: soldiers of the mission's year), pol_mi2urn=sov_squad*8, sov_mi24d=sov_squad*8, sov_mi24d/AssaultModern=rus_squad*8, sov_mi24d/Assault1970=sov_1970_squad*8 and sov_mi24d/Assault2000=rus_2000_squad*8, sov_mi6/Assault1970, /Assault2000 and /AssaultModern (as sov_mi6 with sov_1970_squad, rus_2000_squad, rus_squad), usa_uh1d and usa_uh1h=us_cav_squad*8, swe_hkp3b and swe_hkp3c=swe_squad*8 and with /Assault2000=swe_2000_squad*8, swe_hkp4a to swe_hkp4d=swe_squad*8*3 and with /Assault2000=swe_2000_squad*8*3, and for every helicopter with sov_squad also /Assault1970, /Assault2000 and /AssaultModern (the same load with sov_1970_squad, rus_2000_squad or rus_squad) are always there unless given here; other helicopters have no known doors. Cargo units only leave helicopters with a rear ramp (Mi-6A, Mi-26). Land vehicles are given the same way (swe_pbv302=swe_squad*8, sov_btr152, sov_btr152v, sov_btr152v1 and sov_btre152v=sov_squad*8*2 and sov_btr152k1=sov_squad*8 are always there).");
             cSlope = Config.Bind("Landing", "MaxSlopeDegrees", 8f, "Steepest ground to land on.");
             cSearch = Config.Bind("Landing", "SearchMetres", 600f, "If the chosen point is no good, look for open ground this far away.");
             cOut = Config.Bind("Troops", "AssembleMetres", 24f, "Where the squad gathers, measured from the middle of the helicopter.");
@@ -758,6 +778,11 @@ namespace Mi24aTroopLanding
                 if (!Types.ContainsKey(id)) Types[id] = new Load { Squad = "swe_squad", Men = 8, Squads = 1 };
                 if (!Types.ContainsKey(id + "/Assault2000")) Types[id + "/Assault2000"] = new Load { Squad = "swe_2000_squad", Men = 8, Squads = 1 };
             }
+            foreach (var id in new[] { "swe_hkp4a", "swe_hkp4b", "swe_hkp4c", "swe_hkp4d" })
+            {
+                if (!Types.ContainsKey(id)) Types[id] = new Load { Squad = "swe_squad", Men = 8, Squads = 3 };
+                if (!Types.ContainsKey(id + "/Assault2000")) Types[id + "/Assault2000"] = new Load { Squad = "swe_2000_squad", Men = 8, Squads = 3 };
+            }
             if (!Types.ContainsKey("usa_mh6")) Types["usa_mh6"] = new Load { Squad = "us_2000_squad6", Men = 6, Squads = 1 };
             if (!Types.ContainsKey("usa_mh6/Assault2025")) Types["usa_mh6/Assault2025"] = new Load { Squad = "us_2025_squad6", Men = 6, Squads = 1 };
             foreach (var m in new[] { new[] { "Assault1970", "sov_1970_squad" }, new[] { "Assault2000", "rus_2000_squad" }, new[] { "AssaultModern", "rus_squad" } })
@@ -787,7 +812,7 @@ namespace Mi24aTroopLanding
             Patch(h, AccessTools.Method(typeof(LandUnit), "OnFixedUpdate"), nameof(Hooks.SquadPostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "WriteUnitData"), nameof(Hooks.WritePostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "LoadAdditionalUnitData"), nameof(Hooks.LoadPostfix));
-            Log.LogInfo("Helicopter Troop Landing 0.10.1 loaded. Helicopters: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ". Vehicles: " + string.Join(", ", new List<string>(VTypes.Keys).ToArray()));
+            Log.LogInfo("Helicopter Troop Landing 0.10.2 loaded. Helicopters: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ". Vehicles: " + string.Join(", ", new List<string>(VTypes.Keys).ToArray()));
         }
 
         static void Patch(Harmony h, MethodInfo m, string post)

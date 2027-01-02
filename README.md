@@ -5,7 +5,7 @@ To play, subscribe on the Workshop. You don't need anything from here.
 
 | Plugin | DLL | Version | What it does | Used in |
 |---|---|---|---|---|
-| [TroopLanding](TroopLanding) | `Mi24aTroopLanding.dll` | 0.10.1 | Helicopters land and let troops, guns and vehicles out. Armoured vehicles let their squads out. | My Soviet and Polish helicopters, the Swedish Hkp 3, Warsaw Pact Air Power, Desant, Swedish ground forces, Swedish Armed Forces |
+| [TroopLanding](TroopLanding) | `Mi24aTroopLanding.dll` | 0.10.2 | Helicopters land and let troops, guns and vehicles out. Armoured vehicles let their squads out. | My Soviet and Polish helicopters, the Swedish Hkp 3, Warsaw Pact Air Power, Desant, Swedish ground forces, Swedish Armed Forces |
 | [ModernSquads](ModernSquads) | `ModernSquads.dll` | 0.3.0 | Makes the men of a rifle squad run when it moves. Bullets up to 14.5 mm do damage by their own power to a squad, instead of the game's minimum per hit. A destroyed squad disappears when its fire has died down. | Desant |
 | [StrfDismount](StrfDismount) | `StrfDismount.dll` | 0.3.1 | The Strf 9040B and C open the rear door and let their squad out. | Swedish ground forces, Swedish Armed Forces |
 | [Paradrop](Paradrop) | `Paradrop.dll` | 0.13.0 | The Il-76 and the C-130H drop squads and vehicles by parachute or land and unload them; the C-130 of the base game drops US squads by its side doors. Ground units can take airfields. | Ilyushin Il-76, C-130H Hercules, C-130 Paradrop |
@@ -133,6 +133,7 @@ The holds are 3.4 m wide (Il-76) and 3.2 m (Mi-26). Whether a vehicle clears wal
 
 ## Changes
 
+- **TroopLanding 0.10.2** (2 January 2027): the Swedish Hkp 4A, 4B, 4C and 4D (Boeing Vertol 107). The ramp and the hatch under the tail open on the ground and three squads walk out; `Assault` carries the Swedish soldiers of about 1970, `Assault2000` those in M90.
 - **TroopLanding 0.10.1** (2 January 2027): the Swedish Hkp 3B and Hkp 3C (Agusta-Bell 204B). Both sliding doors open on the ground and eight soldiers get out on both sides; `Assault` carries the Swedish squad of about 1970, `Assault2000` the one in M90 uniform (`swe_2000_squad`, new to this plugin).
 - **Paradrop 0.13.0** (2 January 2027): the C-130H (`usaf_c130h`) drops men by its side doors, vehicles over its ramp, and lands and unloads both. An aircraft that flies for Sweden carries Swedish squads that match the year of the mission. The Il-76 and the base game's C-130 work as before.
 - **TroopLanding 0.10.0, Paradrop 0.12.0, PolnocnyLanding 0.5.0** (2 January 2027): loads can be written in the mods' own files for the helicopters, the parachute loads of the Il-76 and C-130, and the Polnocny, as for the Il-76's landings since 0.11.0. Armoured vehicles can have their squad and doors written in their own file. The built-in loads are unchanged.
