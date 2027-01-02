@@ -16,7 +16,7 @@ namespace Paradrop
     internal class Wheels { public string Id, Name; public int Crew; public bool Radar; public float Back, Nose, Over, Half, Stern, Low; public bool Backs, Slim; public float Lead, Trail, Belly; }                       // Back, Nose: its ends from its zero point, metres, until it has been measured; Over: gun ahead of the hull; Half: half its wheelbase. Backs: goes out tail first (Nose is then its tail); Lead, Trail: from its zero point to the outermost wheels towards the exit and away from it; Belly: room under it; Slim: men can stand beside it
     internal class Haul { public string Title; public Wheels[] Veh = new Wheels[0]; public int Squads, Gunners; public bool Sa7; public int People { get { int n = Squads * 8 + (Sa7 ? 1 : 0); foreach (var v in Veh) n += v.Crew; return n; } } }
 
-    internal class Rider { public Wheels D; public LandUnit U; public Item Key; public float Back, Nose, Z0, Gone, Speed; public bool Going, Done; public Vector2 Spot; public Vector2[] Bend; public float[] Far; }
+    internal class Rider { const float Tail0 = -26f; public Wheels D; public LandUnit U; public Item Key; public float Back, Nose, Z0, Gone, Speed; public bool Going, Done; public Vector2 Spot; public float Curve = Tail0; public Vector2[] Bend; public float[] Far; }
 
     internal class Landing
     {
@@ -358,36 +358,74 @@ namespace Paradrop
             return true;
         }
 
-        // the nearest good spot behind the aircraft; a vehicle's way there has to be clear of buildings too
+        // what already stands on the field, whoever brought it: the men of a squad stand up to 5.3 m from its middle
+        static readonly List<Vector3> squadsHere = new List<Vector3>(), carsHere = new List<Vector3>();
+        static void LookRound(Landing g)
+        {
+            squadsHere.Clear(); carsHere.Clear();
+            var field = g.Deck == null ? null : g.Deck._baseObject;
+            foreach (var o in Singleton<ObjectsManager>.Instance._listOfAllObjects)
+            {
+                var u = o as LandUnit;
+                if (u == null || u == field || u.IsDestroyed || u._obp == null || Carried.ContainsKey(u) || Flat(u.transform.position - g.A.transform.position).magnitude * M > 400f) continue;
+                string id = u._obp._objectIniName ?? "";
+                (id.Contains("squad") || id.Contains("sa-7_launcher") ? squadsHere : carsHere).Add(u.transform.position);
+            }
+        }
+        static bool Meets(List<Vector3> units, Vector3 p, float r) { foreach (var q in units) if (Flat(q - p).magnitude * M < r) return true; return false; }
+
+        // the nearest good spot behind the aircraft; a vehicle's way there has to be clear of buildings and of everybody who stands there, and the men keep clear of standing vehicles.
+        // If that can't be had they take the way all the same; a place near the taxiway, where the next aircraft comes, is the last choice
         static Vector2 Place(Landing g, float r, Rider car)
         {
             stand = new Vector3[taken.Count]; for (int k = 0; k < stand.Length; k++) stand[k] = Local(taken[k]);
-            for (int pass = 0; pass < 2; pass++)
+            LookRound(g);
+            for (int pass = 0; pass < 3; pass++)
                 foreach (var at in Spots())                                   // nearest first: the first good one is the one
                 {
                     Vector3 p = In(g, at.x, Wheel, at.y);
-                    if (pass == 0 && ToTaxi(g, p) < 24f) continue;
+                    if (pass < 2 && ToTaxi(g, p) < 24f) continue;
                     if (Standing(p, r * 2f) || !Free(g.Deck == null ? null : g.Deck._baseObject, p, r) || Blocked(p, r + 2f)) continue;
                     bool ok = true;
                     if (car != null)
                     {
-                        car.Spot = at; Bend(car);
-                        foreach (var b in car.Bend) if (Standing(In(g, b.x, Wheel, b.y), 7f)) { ok = false; break; }
-                        for (int k = 0; ok && k < car.Bend.Length; k += 3) if (Blocked(In(g, car.Bend[k].x, Wheel, car.Bend[k].y), 3.5f)) ok = false;
+                        ok = false; car.Spot = at;
+                        float far = Mathf.Min(at.y, Tail - 8f);
+                        foreach (float curve in new[] { far, (far + Tail - 8f) / 2, Tail - 8f, Mathf.Min(at.y - 20f, Tail - 8f) })        // a later or an earlier bend may pass where the first one does not
+                        {
+                            car.Curve = curve; Bend(car);
+                            if (WayClear(g, car, pass == 0)) { ok = true; break; }
+                        }
                     }
-                    else foreach (var c in g.Cars) if (ToLine(new Vector3(c.Spot.x, 0, c.Spot.y), new Vector3(0, 0, Foot), new Vector3(at.x, 0, at.y)).magnitude < 6f) ok = false;      // the men's way does not go through a vehicle that came out before them
+                    else
+                    {
+                        foreach (var c in g.Cars) if (ToLine(new Vector3(c.Spot.x, 0, c.Spot.y), new Vector3(0, 0, Foot), new Vector3(at.x, 0, at.y)).magnitude < 6f) ok = false;      // the men's way does not go through a vehicle that came out before them
+                        if (pass == 0) foreach (var q in carsHere) { Vector3 c = g.A.transform.InverseTransformPoint(q) * 68f; c.y = 0; if (ToLine(c, new Vector3(0, 0, Foot), new Vector3(at.x, 0, at.y)).magnitude < 5f) ok = false; }
+                    }
                     if (!ok) continue;
                     { var here = Geo(p); taken.Add(here); g.Mine.Add(here); } return at;
                 }
             Log.LogWarning(g.A.getUIDAndDisplayName() + ": no good place found for a unit, it stops behind the tail");
-            return new Vector2(0, -45 - 12 * taken.Count);
+            var last = new Vector2(0, -45 - 12 * taken.Count); if (car != null) car.Curve = Tail - 8f;
+            return last;
+        }
+
+        static bool WayClear(Landing g, Rider car, bool units)
+        {
+            foreach (var b in car.Bend)
+            {
+                Vector3 p = In(g, b.x, Wheel, b.y);
+                if (Standing(p, 7f) || (units && (Meets(squadsHere, p, 7.5f) || Meets(carsHere, p, 7f)))) return false;
+            }
+            for (int k = 0; k < car.Bend.Length; k += 3) if (Blocked(In(g, car.Bend[k].x, Wheel, car.Bend[k].y), 3.5f)) return false;
+            return true;
         }
 
         // straight aft to clear the tail, then one bend to the spot
         static void Bend(Rider c)
         {
             const int n = 40;
-            Vector2 a = new Vector2(0, Tail), b = new Vector2(0, Mathf.Min(c.Spot.y, Tail - 8f)), e = c.Spot;
+            Vector2 a = new Vector2(0, Tail), b = new Vector2(0, c.Curve), e = c.Spot;
             c.Bend = new Vector2[n + 1]; c.Far = new float[n + 1];
             for (int k = 0; k <= n; k++)
             {

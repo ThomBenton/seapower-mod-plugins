@@ -1,4 +1,4 @@
-// Paradrop 0.11.0 - BepInEx 5 plugin for Sea Power 0.9.3 (own code, written against the game's Seapower-Scripts.dll).
+// Paradrop 0.11.1 - BepInEx 5 plugin for Sea Power 0.9.3 (own code, written against the game's Seapower-Scripts.dll).
 // 0.1.0: first version. 0.1.1: the game's own smoke for the braking rockets.
 // 0.2.0: our own Il-76 (sov_il76, loadouts Paradrop and ParadropBMD): its measured hold floor and ramp (class Bay); the men wait in the hold and walk out in two files.
 // 0.3.0: three BTR-D with troops as well (loadout ParadropBTRD of sov_il76, needs the BTR-D mod sov_btrd). The panel names the vehicle on board.
@@ -29,6 +29,7 @@
 // A third vehicle in ParadropBTRZD (a BTR-D). The men stand closer and leave in five files; the squads are made one after the other while the ramp opens. Airland.cs: see there.
 // 0.10.1: the windows fold to a small button, which is how they start, and take clicks over the maximised map too (Shared/FoldWindow.cs).
 // 0.11.0: landing loads can be written in the mods' own files (Written.cs): another mod can give the Il-76 a loadout with its own vehicle, without a new plugin.
+// 0.11.1: landings: vehicles drive round troops and vehicles that stand on the field already, such as those of the aircraft before, and men walk round the vehicles.
 // A transport flies over the drop point, opens its ramp and lets out squads or vehicles under parachutes. They come down as real land units.
 // The game flies the aircraft all the time. The plugin orders its height and speed for the run-in, holds its heading while the load leaves, and moves
 // what has left. A squad's own unit is made on the ground where its men will gather, unseen and out of play (HasControl off) until they are all there;
@@ -123,7 +124,7 @@ namespace Paradrop
         public Transform Doors; public GeoPosition Anchor; public bool Flying;                            // Flying: something of it is still between the hold and its place on the ground
     }
 
-    [BepInPlugin(Id, "Paradrop", "0.11.0")]
+    [BepInPlugin(Id, "Paradrop", "0.11.1")]
     public partial class Plugin : BaseUnityPlugin                               // the landings are in Airland.cs
     {
         public const string Id = "se.thomas.paradrop";
@@ -183,7 +184,7 @@ namespace Paradrop
             Patch(h, AccessTools.Method(typeof(LandUnit), "OnFixedUpdate"), nameof(Hooks.UnitPostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "WriteUnitData"), nameof(Hooks.WritePostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "LoadAdditionalUnitData"), nameof(Hooks.LoadPostfix));
-            Log.LogInfo("Paradrop 0.11.0 loaded. Aircraft and loadouts: " + string.Join(", ", new List<string>(Types.Keys).ToArray()));
+            Log.LogInfo("Paradrop 0.11.1 loaded. Aircraft and loadouts: " + string.Join(", ", new List<string>(Types.Keys).ToArray()));
             LandAwake(h);
             CaptureAwake(h);
         }
