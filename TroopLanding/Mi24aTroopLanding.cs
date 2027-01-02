@@ -116,6 +116,8 @@
 //        us_2000_squad6, "Assault2025" us_2025_squad6: the first six men of us_2000_squad and us_2025_squad, same OBJ and run file, as the squads of five. A helicopter with
 //        several loads of men has a set of seated figures for each: mh6_man01_2000, mh6_man01_2025 and so on, the ending is that of the loadout "Assault...".
 // 0.9.32: no error in the log any more when the window is opened or folded.
+// 0.10.0: loads of helicopters, and the squad and doors of armoured vehicles, can be written in the mods' own files (Written.cs): another mod can give a helicopter a loadout
+// with its own vehicle, without a new plugin. What is written goes before what is built in; the built-in loads are unchanged.
 // 0.9.31: picking up with the Mi-24A and Mi-24D: men who come from astern run round the stub wings to the door, not through them (Layout.Wing).
 // 0.9.30: the window takes clicks over the maximised map too (reported on the Workshop). The game's interface (Noesis) takes every click that lies over something of its own, and the map is
 //        such a thing. While the mouse is over the window the plugin sets the game's own switch for that, MouseControlState.setMouseIsOverUIWindow, as the game's debug windows do.
@@ -621,8 +623,8 @@ namespace Mi24aTroopLanding
         public float Out, Swing, Fall;       // side; 0..1 from the bench to the rope; metres slid
     }
 
-    [BepInPlugin(Id, "Helicopter Troop Landing", "0.9.32")]
-    public class Plugin : BaseUnityPlugin
+    [BepInPlugin(Id, "Helicopter Troop Landing", "0.10.0")]
+    public partial class Plugin : BaseUnityPlugin
     {
         public const string Id = "se.thomas.mi24atrooplanding";
         internal const float M = 67.2f;                 // metres per game unit
@@ -630,7 +632,7 @@ namespace Mi24aTroopLanding
         internal const string KeyKnown = "Mi24aLanding_Known", KeyTroops = "Mi24aLanding_Troops", KeyAuto = "Mi24aLanding_Auto", KeyZone = "Mi24aLanding_Zone", KeyFire = "TroopLanding_WeaponStatus", KeyRope = "TroopLanding_Rope", KeyPick = "TroopLanding_PickUp";
 
         internal static ManualLogSource Log;
-        internal class Item { public string Unit, Name; public int Crew; public float Long; public string Crewmen; }   // Long: a vehicle's length in metres (it waits deeper in the hold)
+        internal class Item { public string Unit, Name; public int Crew; public float Long, Nose, Half; public string Crewmen; }   // Nose: from its zero point to its foremost end (0: half its length); Half: half its wheelbase (0: from its length); Long: a vehicle's length in metres (it waits deeper in the hold)
         internal class Load { public string Squad; public int Men, Squads; public List<Item> Cargo = new List<Item>(); }
         static Item Cargo(string unit, int crew)
         {
@@ -760,7 +762,7 @@ namespace Mi24aTroopLanding
             Patch(h, AccessTools.Method(typeof(LandUnit), "OnFixedUpdate"), nameof(Hooks.SquadPostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "WriteUnitData"), nameof(Hooks.WritePostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "LoadAdditionalUnitData"), nameof(Hooks.LoadPostfix));
-            Log.LogInfo("Helicopter Troop Landing 0.9.32 loaded. Helicopters: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ". Vehicles: " + string.Join(", ", new List<string>(VTypes.Keys).ToArray()));
+            Log.LogInfo("Helicopter Troop Landing 0.10.0 loaded. Helicopters: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ". Vehicles: " + string.Join(", ", new List<string>(VTypes.Keys).ToArray()));
         }
 
         static void Patch(Harmony h, MethodInfo m, string post)
@@ -777,7 +779,7 @@ namespace Mi24aTroopLanding
             Heli s;
             if (Helis.TryGetValue(h, out s)) return s;
             Load t;
-            if (!Types.TryGetValue(h._obp._objectIniName + "/" + h._obp._loadoutVariant, out t) && !Types.TryGetValue(h._obp._objectIniName, out t)) return null;
+            if (!LoadOf(h._obp._objectIniName, h._obp._loadoutVariant, h._obp._transportCapacity, out t)) return null;
             var lay = Layout.Of(h._obp._objectIniName);
             s = new Heli { H = h, Squad = Fit(t.Squad), Men = t.Men, Squads = t.Squads, L = lay, Wait = cWait.Value };
             if (lay != null && lay.Rear != null && lay.Rear.CargoSpots != null) s.Cargo = t.Cargo;
@@ -824,8 +826,9 @@ namespace Mi24aTroopLanding
             Veh s;
             if (Vehs.TryGetValue(l, out s)) return s;
             Load t;
-            if (!VTypes.TryGetValue(l._obp._objectIniName, out t)) return null;
-            s = new Veh { U = l, Squad = Fit(t.Squad), Men = t.Men, Squads = t.Squads, L = VLayout.Of(l._obp._objectIniName), WasMobile = true };
+            VLayout doors;
+            if (!DoorsOf(l._obp._objectIniName, out t, out doors)) return null;
+            s = new Veh { U = l, Squad = Fit(t.Squad), Men = t.Men, Squads = t.Squads, L = doors, WasMobile = true };
             Vehs[l] = s;
             return s;
         }
@@ -929,7 +932,7 @@ namespace Mi24aTroopLanding
             if (updateBroken) return;
             try
             {
-                if (!InMission()) { shown = null; shownV = null; Prune(); return; }
+                if (!InMission()) { shown = null; shownV = null; writtenLoads.Clear(); writtenDoors.Clear(); Prune(); return; }
                 var sel = Singleton<RenderPosition>.Instance.getSelectedObject();
                 var st = sel != null && sel.IsPlayerUnit ? StateOf(sel) : null;
                 var sv = sel != null && sel.IsPlayerUnit ? VehOf(sel) : null;
@@ -1917,8 +1920,8 @@ namespace Mi24aTroopLanding
                 var m = new Mover { U = u, Heli = h.transform, FinalPos = end, FinalRot = u.transform.rotation, Delay = 0.3f + made * r.CargoInterval, Speed = r.CargoSpeed, ClearM = r.Clear, OnRamp = 3,
                     Vehicle = vehicle, Dismount = vehicle && s.Auto };
                 float inside = r.InsideZ;
-                if (c.Long > 0) { inside = stack + c.Long / 2; stack += c.Long + r.Gap; }
-                if (r.Slope > 0 && c.Long > 0) m.Half = c.Long * 0.28f;
+                if (c.Long > 0) { inside = stack + (c.Nose > 0 ? c.Nose : c.Long / 2); stack += c.Long + r.Gap; }      // nose to the sill
+                if (r.Slope > 0 && c.Long > 0) m.Half = c.Half > 0 ? c.Half : c.Long * 0.28f;
                 m.Way.Add(new Vector3(0, r.Floor(inside), inside) / M);
                 m.Way.Add(new Vector3(0, r.FloorY, r.SillZ) / M);
                 m.Way.Add(new Vector3(0, g, r.FootZ) / M);

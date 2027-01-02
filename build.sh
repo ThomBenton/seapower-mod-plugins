@@ -26,10 +26,10 @@ for p in "$@"; do
     done;;
   esac
   case $p in
-    TroopLanding) n=Mi24aTroopLanding; s="Mi24aTroopLanding.cs";;
+    TroopLanding) n=Mi24aTroopLanding; s="Mi24aTroopLanding.cs Written.cs HoldMath.cs ../Shared/Facts.cs";;
     ModernSquads) n=ModernSquads; s="ModernSquads.cs";;
     StrfDismount) n=StrfDismount; s="StrfDismount.cs ../Shared/FoldWindow.cs";;
-    Paradrop) n=Paradrop; s="Paradrop.cs Airland.cs Written.cs Capture.cs DropMath.cs ../Shared/FoldWindow.cs";;
+    Paradrop) n=Paradrop; s="Paradrop.cs Airland.cs Written.cs Capture.cs DropMath.cs ../Shared/Facts.cs ../Shared/FoldWindow.cs";;
     PolnocnyLanding) n=PolnocnyLanding; s="PolnocnyLanding.cs ../Shared/FoldWindow.cs";;
     GarboEndDate) n=CampaignEndDate; s="CampaignEndDate.cs";;
     DcmHelicopters) n=DcmHelicopters; s="DcmHelicopters.cs";;

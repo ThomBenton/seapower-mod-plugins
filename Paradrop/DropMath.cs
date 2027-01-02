@@ -108,10 +108,34 @@ internal static class Deck
         var beside = new System.Collections.Generic.List<double[]>();
         foreach (var c in cars) { double from = z; z += c[1] - c[0]; if (c[3] > 0) beside.Add(new[] { from, z }); z += Between; tons += c[4]; people += c[5]; }
         double block = cars.Count > 0 ? z + 0.2 : First;
-        for (double y = First; y <= Math.Min(Front, block - 0.5) + 0.02; y += Row) foreach (var b in beside) if (y >= b[0] - 0.3 && y <= b[1] + 0.3) { room += 2; break; }
-        for (double y = block; y <= Front + 0.02; y += Row) room += 5;
+        room = Room(block, beside);
         if (z - Between > Front || tons > Tons || people > Most) return -1;      // the vehicles alone are too much
         return (int)Math.Min(room / 8, Math.Min((Most - people) / 8, Tons - tons));          // a squad with its kit: 1 t
+    }
+
+    // the same for a parachute load: vehicles on pallets (1.5 t each), the first one's middle at z -4.2, at most 126 paratroopers.
+    // cars: length, nose from its middle, 1 if men can stand beside it, tons, people. gap: between two vehicles
+    public const double MostPara = 126, FrontCar = 11.8;
+    public static int DropSquads(System.Collections.Generic.List<double[]> cars, double gap)
+    {
+        double z = -4.2, tons = 0, people = 0, block = First, end = First; int room = 0;
+        var beside = new System.Collections.Generic.List<double[]>();
+        for (int i = 0; i < cars.Count; i++)
+        {
+            var c = cars[i]; if (i > 0) z += (cars[i - 1][0] + c[0]) / 2 + gap;
+            if (c[2] > 0) beside.Add(new[] { z - c[0] / 2, z + c[1] });
+            end = z + c[1]; block = end + 0.5; tons += c[3] + 1.5; people += c[4];
+        }
+        room = Room(block, beside);
+        if (end > FrontCar || tons > Tons || people > MostPara) return -1;
+        return (int)Math.Min(room / 8, Math.Min((MostPara - people) / 8, Tons - tons));
+    }
+    static int Room(double block, System.Collections.Generic.List<double[]> beside)
+    {
+        int room = 0;
+        for (double y = First; y <= Math.Min(Front, block - 0.5) + 0.02; y += Row) foreach (var b in beside) if (y >= b[0] - 0.3 && y <= b[1] + 0.3) { room += 2; break; }
+        for (double y = block; y <= Front + 0.02; y += Row) room += 5;
+        return room;
     }
 
     // the first n places from the ramp forward. beside: z from, z to of each vehicle that is narrow enough to stand by; block: from here on the floor is free, five abreast

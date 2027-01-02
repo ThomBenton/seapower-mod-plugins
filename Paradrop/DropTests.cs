@@ -21,6 +21,8 @@ static class T {
   }
   static void Fits(string name,int want,int n,double back=0,double nose=0,double over=0,double slim=0,double tons=0,double crew=0){
     var c=new System.Collections.Generic.List<double[]>(); for(int i=0;i<n;i++) c.Add(new[]{back,nose,over,slim,tons,crew}); int got=Deck.Squads(c); Ok(got==want,"room with "+name+": "+got+" squads"+(got==want?"":", expected "+want)); }
+  static void Falls(string name,int want,double gap,int n=0,double len=0,double nose=0,double slim=0,double tons=0,double crew=0){
+    var c=new System.Collections.Generic.List<double[]>(); for(int i=0;i<n;i++) c.Add(new[]{len,nose,slim,tons,crew}); int got=Deck.DropSquads(c,gap); Ok(got==want,"parachute load, room with "+name+": "+got+" squads"+(got==want?"":", expected "+want)); }
   static int Main(){
     double s; var m=Land(Kind.Man,97,600,0.02,out s); Ok(m.Down&&m.Touch>4.5&&m.Touch<6.5,"man touches at "+m.Touch.ToString("0.0")+" m/s after "+m.Time.ToString("0")+" s, "+m.Ahead.ToString("0")+" m ahead");
     var b=Land(Kind.Vehicle,97,600,0.02,out s); Ok(b.Down&&b.Touch<2.5&&s>16&&s<20,"BMD-1 sinks "+s.ToString("0.0")+", touches at "+b.Touch.ToString("0.0")+" m/s after "+b.Time.ToString("0")+" s, "+b.Ahead.ToString("0")+" m ahead");
@@ -41,4 +43,6 @@ static class T {
     Fits("18 squads",18,0); Fits("3 SA-9",7,3,-2.5,3.15,0,1,7,3); Fits("2 Ural",9,2,-3.87,3.63,0,1,8.4,2); Fits("2 PT-76",3,2,-3.45,4.2,0.9,0,14,3); Fits("2 BMD-4M",4,2,-3.13,3.8,0.79,0,13.5,7);
     Fits("2 BMP-1",3,2,-3.42,3.39,0,0,13,11); Fits("2 BMP-2",3,2,-3.36,3.36,0,0,14.3,11); Fits("2 BTR-90",1,2,-3.84,3.96,0,0,21,11);
     Fits("1 T-54",11,1,-3.27,5.86,2.8,0,36,4); Fits("2 T-54: too heavy",-1,2,-3.27,5.86,2.8,0,36,4); Full("land a T-54",1,9.13,0.3,3.33,false,88,-9.1+5.8,true);
+    Falls("nobody else",15,0.15); Falls("3 BMD-1",8,0.4,3,5.4,2.72,1,7.5,7); Falls("3 BMD-2",7,0.4,3,5.41,3.28,1,8.2,7); Falls("2 BMD-4M",5,0.15,2,6.16,3.8,0,13.5,7); Falls("2 BMP-1",5,0.15,2,6.75,3.39,0,13.2,11);
+    Falls("3 BTR-D",7,0.15,3,5.88,2.93,1,8,11); Falls("3 2S9",7,0.15,3,6.02,3.01,1,8.7,4); Falls("3 BMD-4",0,0.15,3,5.92,3.8,0,13.6,7); Falls("2 T-54: too heavy",-1,0.15,2,6.33,5.86,0,36,4);
     Console.WriteLine(bad==0?"ALL PASS":bad+" FAILED"); return bad; } }

@@ -1,4 +1,4 @@
-// Paradrop 0.11.1 - BepInEx 5 plugin for Sea Power 0.9.3 (own code, written against the game's Seapower-Scripts.dll).
+// Paradrop 0.12.0 - BepInEx 5 plugin for Sea Power 0.9.3 (own code, written against the game's Seapower-Scripts.dll).
 // 0.1.0: first version. 0.1.1: the game's own smoke for the braking rockets.
 // 0.2.0: our own Il-76 (sov_il76, loadouts Paradrop and ParadropBMD): its measured hold floor and ramp (class Bay); the men wait in the hold and walk out in two files.
 // 0.3.0: three BTR-D with troops as well (loadout ParadropBTRD of sov_il76, needs the BTR-D mod sov_btrd). The panel names the vehicle on board.
@@ -30,6 +30,7 @@
 // 0.10.1: the windows fold to a small button, which is how they start, and take clicks over the maximised map too (Shared/FoldWindow.cs).
 // 0.11.0: landing loads can be written in the mods' own files (Written.cs): another mod can give the Il-76 a loadout with its own vehicle, without a new plugin.
 // 0.11.1: landings: vehicles drive round troops and vehicles that stand on the field already, such as those of the aircraft before, and men walk round the vehicles.
+// 0.12.0: parachute loads can be written in the mods' own files too (Written.cs), for the Il-76 with vehicles and for the C-130 with squads.
 // A transport flies over the drop point, opens its ramp and lets out squads or vehicles under parachutes. They come down as real land units.
 // The game flies the aircraft all the time. The plugin orders its height and speed for the run-in, holds its heading while the load leaves, and moves
 // what has left. A squad's own unit is made on the ground where its men will gather, unseen and out of play (HasControl off) until they are all there;
@@ -60,7 +61,7 @@ namespace Paradrop
     internal class Load                                                       // the vehicles go out first, in this order; then the squads
     {
         public Car[] Cars = new Car[0]; public float Gap = 0.15f; public string Short;    // Gap: metres between two vehicles in the hold; Short: what the panel calls them
-        public int Squads, Sa7; public bool US;                                // Sa7: how many of the squads have an anti-aircraft gunner (they are the last ones out)
+        public int Squads, Sa7; public bool US; public string Squad;                                // Squad: another squad than the riflemen of the time; Sa7: how many of the squads have an anti-aircraft gunner (they are the last ones out)
         public const int Men = 8;
     }
 
@@ -124,7 +125,7 @@ namespace Paradrop
         public Transform Doors; public GeoPosition Anchor; public bool Flying;                            // Flying: something of it is still between the hold and its place on the ground
     }
 
-    [BepInPlugin(Id, "Paradrop", "0.11.1")]
+    [BepInPlugin(Id, "Paradrop", "0.12.0")]
     public partial class Plugin : BaseUnityPlugin                               // the landings are in Airland.cs
     {
         public const string Id = "se.thomas.paradrop";
@@ -184,7 +185,7 @@ namespace Paradrop
             Patch(h, AccessTools.Method(typeof(LandUnit), "OnFixedUpdate"), nameof(Hooks.UnitPostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "WriteUnitData"), nameof(Hooks.WritePostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "LoadAdditionalUnitData"), nameof(Hooks.LoadPostfix));
-            Log.LogInfo("Paradrop 0.11.1 loaded. Aircraft and loadouts: " + string.Join(", ", new List<string>(Types.Keys).ToArray()));
+            Log.LogInfo("Paradrop 0.12.0 loaded. Aircraft and loadouts: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ", and those written in the mods' files");
             LandAwake(h);
             CaptureAwake(h);
         }
@@ -213,7 +214,7 @@ namespace Paradrop
             Stick s;
             if (Sticks.TryGetValue(a, out s)) return s;
             Load l;
-            if (!Types.TryGetValue(a._obp._objectIniName + "/" + a._obp._loadoutVariant, out l)) return null;
+            if (!LoadOf(a._obp._objectIniName, a._obp._loadoutVariant, out l)) return null;
             var n = new Stick { A = a, L = l, H = Bay.Of(a._obp._objectIniName) };
             Keys k; if (Loaded.TryGetValue(a, out k)) { n.Seeded = k.Known; n.Auto = k.Auto; n.AutoDone = k.Done; }
             foreach (var c in l.Cars) if (!Have(c.Id)) { n.Lack = c.Short; break; }
@@ -263,7 +264,7 @@ namespace Paradrop
 
         // left: how many squads there are from this one on; the last ones have an anti-aircraft gunner
         static string SquadOf(Load l, int left) { return left <= l.Sa7 ? AaSquad() ?? Men(l) : Men(l); }
-        static string Men(Load l) { return l.US ? UsRifles() : Rifles(); }
+        static string Men(Load l) { return l.Squad != null && Have(l.Squad) ? l.Squad : l.US ? UsRifles() : Rifles(); }
         static string SquadOf(int left, int sa7) { return left <= sa7 ? AaSquad() ?? Rifles() : Rifles(); }      // for the landings of the Il-76
 
         static string SquadName(string id) { return id.Contains("_igla_") ? "Rifle squad with Igla" : id.Contains("_sa7_") ? "Rifle squad with SA-7" : "Rifle squad"; }

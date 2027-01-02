@@ -5,16 +5,16 @@ To play, subscribe on the Workshop. You don't need anything from here.
 
 | Plugin | DLL | Version | What it does | Used in |
 |---|---|---|---|---|
-| [TroopLanding](TroopLanding) | `Mi24aTroopLanding.dll` | 0.9.32 | Helicopters land and let troops, guns and vehicles out. Armoured vehicles let their squads out. | My Soviet and Polish helicopters, Warsaw Pact Air Power, Desant, Swedish ground forces, Swedish Armed Forces |
+| [TroopLanding](TroopLanding) | `Mi24aTroopLanding.dll` | 0.10.0 | Helicopters land and let troops, guns and vehicles out. Armoured vehicles let their squads out. | My Soviet and Polish helicopters, Warsaw Pact Air Power, Desant, Swedish ground forces, Swedish Armed Forces |
 | [ModernSquads](ModernSquads) | `ModernSquads.dll` | 0.3.0 | Makes the men of a rifle squad run when it moves. Bullets up to 14.5 mm do damage by their own power to a squad, instead of the game's minimum per hit. A destroyed squad disappears when its fire has died down. | Desant |
 | [StrfDismount](StrfDismount) | `StrfDismount.dll` | 0.3.1 | The Strf 9040B and C open the rear door and let their squad out. | Swedish ground forces, Swedish Armed Forces |
-| [Paradrop](Paradrop) | `Paradrop.dll` | 0.11.1 | The Il-76 drops squads and vehicles by parachute or lands and unloads them; the C-130 of the base game drops US squads by its side doors. Ground units can take airfields. | Ilyushin Il-76, C-130 Paradrop |
-| [PolnocnyLanding](PolnocnyLanding) | `PolnocnyLanding.dll` | 0.4.2 | The Polnocny-C runs up on a beach, opens the bow, lowers the ramp and lands six vehicles. AI ships do it by themselves. The idea of beaching the ship comes from Stan's Project 775 Ropucha-class Landing Ship, used with his permission. | Project 773 (Polnocny-C) |
+| [Paradrop](Paradrop) | `Paradrop.dll` | 0.12.0 | The Il-76 drops squads and vehicles by parachute or lands and unloads them; the C-130 of the base game drops US squads by its side doors. Ground units can take airfields. | Ilyushin Il-76, C-130 Paradrop |
+| [PolnocnyLanding](PolnocnyLanding) | `PolnocnyLanding.dll` | 0.5.0 | The Polnocny-C runs up on a beach, opens the bow, lowers the ramp and lands six vehicles. AI ships do it by themselves. The idea of beaching the ship comes from Stan's Project 775 Ropucha-class Landing Ship, used with his permission. | Project 773 (Polnocny-C) |
 | [GarboEndDate](GarboEndDate) | `CampaignEndDate.dll` | 0.2.1 | Ends a Dynamic Campaign Mod campaign on a set date and counts the war will. Hands chosen fleets and bases to the AI. | Operation Garbo 1992 (in testing, not on the Workshop) |
 | [DcmHelicopters](DcmHelicopters) | `DcmHelicopters.dll` | 0.1.0 | Lets helicopters with a base on land load as helicopters in Dynamic Campaign Mod battles. | Operation Garbo 1992 (in testing, not on the Workshop) |
 | [IlluminationRockets](IlluminationRockets) | `IlluminationRockets.dll` | 0.1.1 | The destroyers Öland and Uppland fire illumination rockets at night. Targets near a burning light are seen and aimed at almost as in daylight, by both sides. | HMS Öland (in testing, not on the Workshop) |
 
-`Shared/FoldWindow.cs` is the window that folds to a small button. It is built into Paradrop, StrfDismount, PolnocnyLanding and IlluminationRockets.
+`Shared/Facts.cs` reads what a vehicle's file says about how it is carried; it is built into Paradrop and TroopLanding. `Shared/FoldWindow.cs` is the window that folds to a small button. It is built into Paradrop, StrfDismount, PolnocnyLanding and IlluminationRockets.
 
 A mod on the Workshop can have an older version than the one here. Each version that is uploaded gets a release tag in this repository.
 
@@ -45,11 +45,15 @@ mcs -out:tests.exe DropMath.cs DropTests.cs
 mono tests.exe
 ```
 
+`TroopLanding/HoldTests.cs` does the same for what fits in the helicopters (with `HoldMath.cs`).
+
 ## Loads from your own mod
 
-Since Paradrop 0.11.0 a mod with vehicles can give the Il-76 (`sov_il76`) loadouts to land with. No plugin has to be changed.
+A mod with vehicles can give loadouts to the aircraft, helicopters and landing ship of the other mods. No plugin has to be changed. What is written in a file goes before what is built in.
 
-1. A file in the vehicle mod, in any folder, that adds to the aircraft's file. The list of loadouts has to be given whole:
+### 1. The loadout
+
+A file in the vehicle mod, in any folder, that adds to the carrier's file. The list of loadouts has to be given whole, and only the first mod that gives it counts:
 
 ```
 #!extend aircraft/sov_il76.ini
@@ -61,9 +65,33 @@ CoolDownTime=120
 Airland_Vehicles=sov_t54
 ```
 
-`Airland_Vehicles` is a list with commas, in the order they drive out; `sov_bmp1*2` is two of them. `Airland_Squads` and `Airland_Gunners` (squads with an anti-aircraft gunner) are optional: without them as many rifle squads go along as the floor (17.6 m), the weight (48 t) and the number of people (145) allow.
+| Carrier | Keys in the loadout's section | Limits |
+|---|---|---|
+| `sov_il76`, to land with (Paradrop 0.11.0) | `Airland_Vehicles`, `Airland_Squads`, `Airland_Gunners` | 17.6 m, 48 t, 145 people |
+| `sov_il76`, by parachute (0.12.0) | `Paradrop_Vehicles`, `Paradrop_Squads`, `Paradrop_Gunners`, `Paradrop_Squad`, `Paradrop_Gap` | 16 m, 48 t with 1.5 t of pallet for each vehicle, 126 people |
+| `usaf_c-130`, side doors (0.12.0) | `Paradrop_Squads`, `Paradrop_Squad` | 8 squads, no vehicles |
+| `sov_mi26` (TroopLanding 0.10.0) | `Assault_Vehicles`, `Assault_Squads`, `Assault_Squad` | 11.5 m, 20 t, 4 squads, its `TransportCapacity` |
+| `sov_mi6` (0.10.0) | the same | 12 m, 12 t, 6 squads, its `TransportCapacity` |
+| The other helicopters (0.10.0) | `Assault_Squads`, `Assault_Squad` | no vehicles |
 
-2. A section in the vehicle's own file (`land_units/<id>.ini`). Metres from the vehicle's zero point:
+- `..._Vehicles` is a list with commas, in the order they come out; `sov_bmp1*2` is two of them.
+- `..._Squads`: how many rifle squads go along. Without it, as many as the limits allow.
+- `..._Gunners`: how many of those squads have an anti-aircraft gunner.
+- `..._Squad`: another squad than the riflemen of the mission's year, by its id. By parachute it must be a squad of eight; for helicopters it must be one that TroopLanding knows.
+- `Paradrop_Gap`: metres between two vehicles in the hold. Without it a long gun gets room of its own.
+- A helicopter's loadout must have a name that starts with `Assault`.
+
+The Polnocny (PolnocnyLanding 0.5.0) offers its loads in the panel. They are lines with a name of their own, and each mod can add some:
+
+```
+#!extend vessels/sov_polnocny_c.ini
+[LandingLoads]
+6 BMP-1 (Desant)=sov_bmp1*6
+```
+
+### 2. The vehicle
+
+Sections in the vehicle's own file (`land_units/<id>.ini`). Metres from the vehicle's zero point:
 
 | Key in `[AirTransport]` | Meaning | Without it |
 |---|---|---|
@@ -71,17 +99,39 @@ Airland_Vehicles=sov_t54
 | `Crew` | people in it, passengers too | 3 |
 | `Weight` | tons | `[Physics] Mass` |
 | `Back`, `Nose` | its ends, `Back` is negative; the gun counts | half of `[General] Length` each way |
-| `GunAhead` | how far the gun may reach out over the shut ramp | 0 |
+| `GunAhead` | how much of that is gun ahead of the hull | 0 |
 | `TrackHalf` | half the length that stands on the ground | 0.3 x length |
-| `MenBeside=True` | at most 2.72 m wide: men stand beside it | no |
-| `TailFirst=True` | backs out; then also `WheelsToExit`, `WheelsFromExit`, `Belly` | drives out forwards |
+| `MenBeside=True` | at most 2.72 m wide: men stand beside it in the Il-76 | no |
+| `TailFirst=True` | backs out of a landed Il-76; then also `WheelsToExit`, `WheelsFromExit`, `Belly` | drives out forwards |
 | `Stern`, `SternHeight` | what hangs out low behind the tracks: how far back and how high | nothing |
 | `RadarOffOnBoard=True` | its radar starts when it has parked | no |
+| `RidersMesh` | start of the mesh names of men who sit in the open: not drawn while it falls | nobody |
+| `HideOnBoard` | start of the mesh names of parts that are not drawn in a helicopter's hold | nothing |
 
-The hold is 3.4 m wide. Whether a vehicle clears the roof and the ramp is not checked by the plugin.
+`[SeaTransport] Swims=True`: it swims ashore from the Polnocny.
+
+The holds are 3.4 m wide (Il-76) and 3.2 m (Mi-26). Whether a vehicle clears walls, roof and ramp is not checked by the plugins.
+
+### 3. A vehicle that lets its men out
+
+`[TroopDismount]` in the vehicle's own file (TroopLanding 0.10.0). `Squad` and `Squads` alone change who rides in a vehicle that is built in. With `SillZ` the section describes the doors too:
+
+| Key | Meaning |
+|---|---|
+| `Squad`, `Squads` | the squad's id (`era_squad`: Soviet or Russian riflemen of the mission's year) and how many, 1 to 3 |
+| `Doors` | the beginnings of the door meshes' names, with commas; empty for none |
+| `HingeAxes`, `Turn` | for each door its hinge axis (`x,y,z`, separated by a vertical bar) and how many degrees it turns |
+| `Seconds` | time to open |
+| `FloorY`, `SillY`, `SillZ`, `FootZ`, `InsideZ` | height of the floor, and at the sill if it slopes; where the sill is, where the men land, where they start inside |
+| `Files` | sideways places of the files of men, with commas |
+| `JumpDown=True` | they stoop and jump down instead of walking |
+| `SideDoors=True`, `SideZ` | doors in both sides, and where along the vehicle; `InsideZ`, `SillZ` and `FootZ` are then minus the distance from the middle line |
+| `WayRound` | points `x,z` round the open doors, separated by a vertical bar |
+| `Behind`, `Spread`, `Clear`, `Interval`, `Timeout`, `Seated` | as the fields of the same names in `VLayout` |
 
 ## Changes
 
+- **TroopLanding 0.10.0, Paradrop 0.12.0, PolnocnyLanding 0.5.0** (2 January 2027): loads can be written in the mods' own files for the helicopters, the parachute loads of the Il-76 and C-130, and the Polnocny, as for the Il-76's landings since 0.11.0. Armoured vehicles can have their squad and doors written in their own file. The built-in loads are unchanged.
 - **Paradrop 0.11.1** (2 January 2027): vehicles that leave a landed Il-76 drive round troops and vehicles already on the field, for example those of the aircraft before, and men walk round standing vehicles.
 - **Paradrop 0.11.0** (2 January 2027): landing loads can be written in the mods' own files, so a vehicle mod can give the Il-76 a loadout (see "Loads from your own mod"). First one: a T-54 and eleven rifle squads, from Desant.
 - **TroopLanding 0.9.32** (2 January 2027): no error in the log any more when the window is opened or folded.

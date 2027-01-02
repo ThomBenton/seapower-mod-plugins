@@ -92,7 +92,7 @@ namespace Paradrop
             return Landings[a] = g;
         }
 
-        static void LandReset() { LandHooks.Speeds.Clear(); written.Clear(); if (Landings.Count == 0) return; foreach (var g in Landings.Values) foreach (var i in g.Men) if (i.Fig != null) Destroy(i.Fig.gameObject); Landings.Clear(); taken.Clear(); nextLand = 0; landShown = null; }
+        static void LandReset() { LandHooks.Speeds.Clear(); written.Clear(); writtenDrops.Clear(); if (Landings.Count == 0) return; foreach (var g in Landings.Values) foreach (var i in g.Men) if (i.Fig != null) Destroy(i.Fig.gameObject); Landings.Clear(); taken.Clear(); nextLand = 0; landShown = null; }
 
         // once a second: the load is entered in the aircraft's list, and those with Airland_Auto=True are sent to land
         static void LandScan()

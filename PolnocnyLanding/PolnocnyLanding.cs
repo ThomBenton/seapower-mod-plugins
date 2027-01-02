@@ -6,6 +6,7 @@
 // chosen in the panel. 0.3.0: bow doors, a folding ramp and vehicles that drive out over it. 0.4.0: AI ships land their load by themselves
 // at the end of their route, and the player can have it done too ("Land automatically"). Beaching idea: Stan's Ropucha landing ship mod, with his permission; the code here is our own.
 // 0.4.2: the window folds to a small button, which is how it starts, and takes clicks over the maximised map (Shared/FoldWindow.cs).
+// 0.5.0: loads can be written in the mods' own files (section [LandingLoads] added to the ship's file), so a mod with vehicles can offer them without a new plugin.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -76,7 +77,7 @@ namespace PolnocnyLanding
         public bool Ghost;                     // its colliders are off, so that it does not push the ship
     }
 
-    [BepInPlugin(Id, "Polnocny Landing", "0.4.2")]
+    [BepInPlugin(Id, "Polnocny Landing", "0.5.0")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Id = "se.thomas.polnocnylanding";
@@ -147,7 +148,7 @@ namespace PolnocnyLanding
             else Patch(h, AccessTools.Method(typeof(Vessel), "applyMainThrust"), nameof(Hooks.ThrustPrefix), nameof(Hooks.ThrustPostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "WriteUnitData"), null, nameof(Hooks.WritePostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "LoadAdditionalUnitData"), null, nameof(Hooks.LoadPostfix));
-            Log.LogInfo("Polnocny Landing 0.4.2 loaded. Ships: " + string.Join(", ", new List<string>(ShipIds).ToArray()));
+            Log.LogInfo("Polnocny Landing 0.5.0 loaded. Ships: " + string.Join(", ", new List<string>(ShipIds).ToArray()));
         }
 
         static void Patch(Harmony h, MethodInfo m, string pre, string post)
@@ -169,25 +170,58 @@ namespace PolnocnyLanding
             {
                 int eq = part.IndexOf('=');
                 if (eq < 1) continue;
-                var list = new List<string>();
-                foreach (var v in part.Substring(eq + 1).Split(','))
-                {
-                    var a = v.Trim().Split('*');
-                    int n = 1;
-                    if (a[0].Trim().Length == 0) continue;
-                    if (a.Length > 1 && !int.TryParse(a[1].Trim(), out n)) n = 1;
-                    for (int i = 0; i < Mathf.Clamp(n, 0, 40); i++) list.Add(a[0].Trim());
-                }
+                var list = Units(part.Substring(eq + 1));
                 if (list.Count > 0) AllLoads.Add(new Load { Name = part.Substring(0, eq).Trim(), Units = list, Swims = list.TrueForAll(Swimmers.Contains) });
             }
+        }
+
+        // "unit*number,unit*number"
+        static List<string> Units(string text)
+        {
+            var list = new List<string>();
+            foreach (var v in text.Split(','))
+            {
+                var a = v.Trim().Split('*');
+                int n = 1;
+                if (a[0].Trim().Length == 0) continue;
+                if (a.Length > 1 && !int.TryParse(a[1].Trim(), out n)) n = 1;
+                for (int i = 0; i < Mathf.Clamp(n, 0, 40); i++) list.Add(a[0].Trim());
+            }
+            return list;
         }
 
         // the mods can be switched on and off in the main menu, so this is done once per mission
         static void FindLoads()
         {
             var fm = Singleton<FileManager>.Instance;
-            Loads = AllLoads.FindAll(l => l.Units.TrueForAll(u => fm.FileExists("land_units/" + u + ".ini")));
+            var all = new List<Load>(AllLoads); swimToo.Clear();
+            foreach (var id in ShipIds) try { ReadLoads(id, all); } catch (Exception e) { Log.LogError("The loads in the files for " + id + " could not be read: " + e); }
+            Loads = all.FindAll(l => l.Units.TrueForAll(u => fm.FileExists("land_units/" + u + ".ini")));
             Log.LogInfo("Loads available: " + string.Join(", ", Loads.ConvertAll(l => l.Name).ToArray()));
+        }
+
+        // loads that other mods add to the ship's own file: #!extend vessels/sov_polnocny_c.ini, section [LandingLoads], "6 BMP-1=sov_bmp1*6" (the name of the load, then its units).
+        // Units that swim have [SeaTransport] Swims=True in their own file
+        static readonly HashSet<string> swimToo = new HashSet<string>();
+        static bool CanSwim(string unit) { return Swimmers.Contains(unit) || swimToo.Contains(unit); }
+        static void ReadLoads(string ship, List<Load> all)
+        {
+            if (!Singleton<FileManager>.Instance.FileExists("vessels/" + ship + ".ini")) return;
+            var ini = IniHandler.get("vessels/" + ship + ".ini");
+            if (!ini.doesSectionExist("LandingLoads")) return;
+            foreach (var k in ini.GetSectionKeyValues("LandingLoads"))
+            {
+                var list = Units(k.Value);
+                if (list.Count == 0 || all.Exists(l => l.Name == k.Key)) continue;
+                foreach (var u in list)
+                {
+                    if (CanSwim(u) || !Singleton<FileManager>.Instance.FileExists("land_units/" + u + ".ini")) continue;
+                    var own = IniHandler.get("land_units/" + u + ".ini");
+                    if (own.doesKeyExist("SeaTransport", "Swims") && string.Equals(own.readValue("SeaTransport", "Swims", "", false).Trim(), "True", StringComparison.OrdinalIgnoreCase)) swimToo.Add(u);
+                }
+                all.Add(new Load { Name = k.Key, Units = list, Swims = list.TrueForAll(CanSwim) });
+                Log.LogInfo("Load read from the files: " + k.Key + " (" + list.Count + (list.TrueForAll(CanSwim) ? ", all swim)" : ")"));
+            }
         }
 
         internal static void SetLoad(ShipState s, int i)
@@ -275,14 +309,14 @@ namespace PolnocnyLanding
             if (s.WantOpen && s.Ramp < 1f && FindBow(s) != null) return s.Doors < 1f ? "Opening the bow doors." : "Lowering the ramp.";
             if (s.Beach == null) return "No beach within " + cMaxSwim.Value.ToString("0") + " m ahead. Point the bow at the shore and move closer.";
             string d = "Dry land " + s.Beach.DistanceM.ToString("0") + " m ahead. ";
-            if (Swimmers.Contains(s.Cargo[s.Landed])) return d + "Ready to swim.";
+            if (CanSwim(s.Cargo[s.Landed])) return d + "Ready to swim.";
             if (s.Mode != Mode.Beached) return d + "The next unit can't swim: beach the ship first.";
             return d + "Ramp ready.";
         }
 
         static bool CanLand(ShipState s)
         {
-            return s.Landed < s.Cargo.Count && s.Beach != null && (s.Mode == Mode.Beached || (s.Mode == Mode.Afloat && Swimmers.Contains(s.Cargo[s.Landed])));
+            return s.Landed < s.Cargo.Count && s.Beach != null && (s.Mode == Mode.Beached || (s.Mode == Mode.Afloat && CanSwim(s.Cargo[s.Landed])));
         }
 
         // ---------------------------------------------------------------- landing without the player
@@ -320,7 +354,7 @@ namespace PolnocnyLanding
 
         static bool AllSwim(ShipState s)
         {
-            for (int i = s.Landed; i < s.Cargo.Count; i++) if (!Swimmers.Contains(s.Cargo[i])) return false;
+            for (int i = s.Landed; i < s.Cargo.Count; i++) if (!CanSwim(s.Cargo[i])) return false;
             return true;
         }
 
@@ -667,7 +701,7 @@ namespace PolnocnyLanding
             Vector3 bow = Exit(s);
             Vector3 ahead = s.Ship.transform.forward; ahead.y = 0; ahead.Normalize();
             Vector3 via = bow + ahead * Mathf.Min(15f / MetresPerUnit, (dest - bow).magnitude * 0.4f);
-            if (!Swimmers.Contains(s.Cargo[i]))
+            if (!CanSwim(s.Cargo[i]))
             {
                 float deepest = 0, length = (dest - bow).magnitude * MetresPerUnit;
                 for (float d = 0; d < length; d += 3f) deepest = Mathf.Max(deepest, -HeightM(Curve(bow, via, dest, d / length)));
