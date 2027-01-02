@@ -5,7 +5,7 @@ To play, subscribe on the Workshop. You don't need anything from here.
 
 | Plugin | DLL | Version | What it does | Used in |
 |---|---|---|---|---|
-| [TroopLanding](TroopLanding) | `Mi24aTroopLanding.dll` | 0.9.31 | Helicopters land and let troops, guns and vehicles out. Armoured vehicles let their squads out. | My Soviet and Polish helicopters, Warsaw Pact Air Power, Desant, Swedish ground forces, Swedish Armed Forces |
+| [TroopLanding](TroopLanding) | `Mi24aTroopLanding.dll` | 0.9.32 | Helicopters land and let troops, guns and vehicles out. Armoured vehicles let their squads out. | My Soviet and Polish helicopters, Warsaw Pact Air Power, Desant, Swedish ground forces, Swedish Armed Forces |
 | [ModernSquads](ModernSquads) | `ModernSquads.dll` | 0.3.0 | Makes the men of a rifle squad run when it moves. Bullets up to 14.5 mm do damage by their own power to a squad, instead of the game's minimum per hit. A destroyed squad disappears when its fire has died down. | Desant |
 | [StrfDismount](StrfDismount) | `StrfDismount.dll` | 0.3.1 | The Strf 9040B and C open the rear door and let their squad out. | Swedish ground forces, Swedish Armed Forces |
 | [Paradrop](Paradrop) | `Paradrop.dll` | 0.10.1 | The Il-76 drops squads and vehicles by parachute or lands and unloads them; the C-130 of the base game drops US squads by its side doors. Ground units can take airfields. | Ilyushin Il-76, C-130 Paradrop |
@@ -47,6 +47,7 @@ mono tests.exe
 
 ## Changes
 
+- **TroopLanding 0.9.32** (2 January 2027): no error in the log any more when the window is opened or folded.
 - **Paradrop 0.10.1, StrfDismount 0.3.1, PolnocnyLanding 0.4.2, IlluminationRockets 0.1.1** (2 January 2027): the windows fold to a small button, which is how they start, and take clicks while the map is maximised, as in TroopLanding. The source of IlluminationRockets is new here.
 - **TroopLanding 0.9.31** (2 January 2027): when the Mi-24A or Mi-24D picks up a squad, men who come from behind run round the stub wings.
 - **Paradrop 0.10.0** (2 January 2027): full loads for the Il-76: 15 rifle squads by parachute and 18 to land with, and rifle squads beside or ahead of the vehicles; a third SA-9, and a BTR-D with the two BTR-ZD. The windows take clicks and can be moved while the map is maximised.

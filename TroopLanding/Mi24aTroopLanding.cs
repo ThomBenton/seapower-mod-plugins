@@ -115,6 +115,7 @@
 // 0.9.26: the MH-6 Little Bird (usa_mh6, mod usa_littlebird). Six men sit outside on two benches, three on each side, and step off on both sides at once. "Assault2000" carries
 //        us_2000_squad6, "Assault2025" us_2025_squad6: the first six men of us_2000_squad and us_2025_squad, same OBJ and run file, as the squads of five. A helicopter with
 //        several loads of men has a set of seated figures for each: mh6_man01_2000, mh6_man01_2025 and so on, the ending is that of the loadout "Assault...".
+// 0.9.32: no error in the log any more when the window is opened or folded.
 // 0.9.31: picking up with the Mi-24A and Mi-24D: men who come from astern run round the stub wings to the door, not through them (Layout.Wing).
 // 0.9.30: the window takes clicks over the maximised map too (reported on the Workshop). The game's interface (Noesis) takes every click that lies over something of its own, and the map is
 //        such a thing. While the mouse is over the window the plugin sets the game's own switch for that, MouseControlState.setMouseIsOverUIWindow, as the game's debug windows do.
@@ -620,7 +621,7 @@ namespace Mi24aTroopLanding
         public float Out, Swing, Fall;       // side; 0..1 from the bench to the rope; metres slid
     }
 
-    [BepInPlugin(Id, "Helicopter Troop Landing", "0.9.31")]
+    [BepInPlugin(Id, "Helicopter Troop Landing", "0.9.32")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Id = "se.thomas.mi24atrooplanding";
@@ -759,7 +760,7 @@ namespace Mi24aTroopLanding
             Patch(h, AccessTools.Method(typeof(LandUnit), "OnFixedUpdate"), nameof(Hooks.SquadPostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "WriteUnitData"), nameof(Hooks.WritePostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "LoadAdditionalUnitData"), nameof(Hooks.LoadPostfix));
-            Log.LogInfo("Helicopter Troop Landing 0.9.31 loaded. Helicopters: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ". Vehicles: " + string.Join(", ", new List<string>(VTypes.Keys).ToArray()));
+            Log.LogInfo("Helicopter Troop Landing 0.9.32 loaded. Helicopters: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ". Vehicles: " + string.Join(", ", new List<string>(VTypes.Keys).ToArray()));
         }
 
         static void Patch(Harmony h, MethodInfo m, string post)
@@ -2666,6 +2667,8 @@ namespace Mi24aTroopLanding
                 float k = Mathf.Max(1f, Screen.height / 1080f);
                 var old = GUI.matrix;
                 GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1));
+                // only here: what is drawn has to follow the same layout, else the game logs an error ("Getting control 5's position in a group with only 5 controls")
+                if (folding && Event.current.type == EventType.Layout) { folding = false; cOpen.Value = !cOpen.Value; window.width = windowV.width = 300; window.height = windowV.height = 10; }
                 bool heli = shown != null && shown.H != null;
                 Rect w = heli ? window : windowV;
                 w.x = Mathf.Clamp(w.x, 0, Screen.width / k - 100);
@@ -2675,7 +2678,6 @@ namespace Mi24aTroopLanding
                 else w = GUILayout.Window(0x4D3235, w, DrawV, "Troop dismount", GUILayout.Width(300));
                 window = windowV = w;                                       // one place for both
                 drawn = Time.frameCount;
-                if (folding) { folding = false; cOpen.Value = !cOpen.Value; window.width = windowV.width = 300; window.height = windowV.height = 10; }
                 if (!Input.GetMouseButton(0) && (cX.Value != (int)w.x || cY.Value != (int)w.y)) { cX.Value = (int)w.x; cY.Value = (int)w.y; }
                 GUI.matrix = old;
             }
