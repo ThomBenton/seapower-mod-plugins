@@ -115,6 +115,7 @@
 // 0.9.26: the MH-6 Little Bird (usa_mh6, mod usa_littlebird). Six men sit outside on two benches, three on each side, and step off on both sides at once. "Assault2000" carries
 //        us_2000_squad6, "Assault2025" us_2025_squad6: the first six men of us_2000_squad and us_2025_squad, same OBJ and run file, as the squads of five. A helicopter with
 //        several loads of men has a set of seated figures for each: mh6_man01_2000, mh6_man01_2025 and so on, the ending is that of the loadout "Assault...".
+// 0.9.31: picking up with the Mi-24A and Mi-24D: men who come from astern run round the stub wings to the door, not through them (Layout.Wing).
 // 0.9.30: the window takes clicks over the maximised map too (reported on the Workshop). The game's interface (Noesis) takes every click that lies over something of its own, and the map is
 //        such a thing. While the mouse is over the window the plugin sets the game's own switch for that, MouseControlState.setMouseIsOverUIWindow, as the game's debug windows do.
 // 0.9.29: picking troops up again (asked for on the Workshop). "Pick up troops" (Ctrl+Alt+L, or TroopLanding_PickUp=True in a mission): the helicopter lands beside the nearest own squad
@@ -408,6 +409,7 @@ namespace Mi24aTroopLanding
         public Vector3[] Move;                           // sliding doors, metres in the helicopter's frame: x and y first (out of the frame), then z (along the side); null = none slide
         public float Seconds = 1.8f, Zone = 15f;          // doors from shut to open; radius of good ground for landing
         public Rear Rear;
+        public float Wing;                               // stub wings behind the doors: men who come from astern run round them, this far out (m); 0 = nothing in the way
         public SlingSpec Sling;
         public FastSpec Ropes;                           // fast ropes; null = it only lands
         public string Seated;                            // beginning of the names of the seated figures, 01.. (odd = port, even = starboard); null = none
@@ -416,7 +418,7 @@ namespace Mi24aTroopLanding
         {
             Doors = new[] { "mi24a_door_cabup_l", "mi24a_door_cabup_r", "mi24a_door_cabdn_l", "mi24a_door_cabdn_r" },
             Open = new[] { new Vector3(0, 0, -96f), new Vector3(0, 0, 96f), new Vector3(0, 0, 107f), new Vector3(0, 0, -107f) },
-            Gear = true, Fast = 65f, Nose = 3.1f, Main = -1.25f, Track = 1.5f,
+            Gear = true, Fast = 65f, Nose = 3.1f, Main = -1.25f, Track = 1.5f, Wing = 5.5f,      // the wings reach 3.58 m out from z -0.38 m aft, about a metre above the ground
             Exits = new[] { Mi24Door(-1), Mi24Door(1) }
         };
         static Exit Mi24Door(int side)
@@ -548,7 +550,7 @@ namespace Mi24aTroopLanding
         {
             Doors = new[] { "mi24_door_cabup_l", "mi24_door_cabup_r", "mi24_door_cabdn_l", "mi24_door_cabdn_r" },
             Open = new[] { new Vector3(0, 0, -96f), new Vector3(0, 0, 96f), new Vector3(0, 0, 107f), new Vector3(0, 0, -107f) },
-            Gear = true, Fast = 65f, Nose = 3.48f, Main = -0.92f, Track = 1.67f, Sit = 1.17f, Squat = 0.019f,
+            Gear = true, Fast = 65f, Nose = 3.48f, Main = -0.92f, Track = 1.67f, Sit = 1.17f, Squat = 0.019f, Wing = 5.5f,      // the wings reach 3.33 m out from z -0.22 m aft
             Exits = new[] { Mi24dDoor(-1), Mi24dDoor(1) }
         };
         static Exit Mi24dDoor(int side)
@@ -618,7 +620,7 @@ namespace Mi24aTroopLanding
         public float Out, Swing, Fall;       // side; 0..1 from the bench to the rope; metres slid
     }
 
-    [BepInPlugin(Id, "Helicopter Troop Landing", "0.9.30")]
+    [BepInPlugin(Id, "Helicopter Troop Landing", "0.9.31")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Id = "se.thomas.mi24atrooplanding";
@@ -757,7 +759,7 @@ namespace Mi24aTroopLanding
             Patch(h, AccessTools.Method(typeof(LandUnit), "OnFixedUpdate"), nameof(Hooks.SquadPostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "WriteUnitData"), nameof(Hooks.WritePostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "LoadAdditionalUnitData"), nameof(Hooks.LoadPostfix));
-            Log.LogInfo("Helicopter Troop Landing 0.9.30 loaded. Helicopters: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ". Vehicles: " + string.Join(", ", new List<string>(VTypes.Keys).ToArray()));
+            Log.LogInfo("Helicopter Troop Landing 0.9.31 loaded. Helicopters: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ". Vehicles: " + string.Join(", ", new List<string>(VTypes.Keys).ToArray()));
         }
 
         static void Patch(Harmony h, MethodInfo m, string post)
@@ -1441,6 +1443,7 @@ namespace Mi24aTroopLanding
                     d = x.Side == 0 ? near : x.Side;
                     Func<Vector3, Vector3> f = v => x.Side == 0 ? at(file, v.y + up, v.z) : at(d * v.x, v.y + up, v.z + file);
                     w.StepLocal = f(x.Step); w.EdgeLocal = f(x.Edge); w.DoorLocal = f(x.In);
+                    if (s.L.Wing > 0 && mid.z < 1f) w.Way.Add(at(near * s.L.Wing, up, 1.6f));
                     if (x.Side == 0 || x.Side != near) for (int k = x.Round.Length - 1; k >= 0; k--) w.Way.Add(at(d * x.Round[k].x, up, x.Round[k].y));
                 }
                 foreach (var lod in new[] { "_lod1", "_lod2" }) { Transform q; if (found.TryGetValue(m.name + lod, out q)) w.Far.Add(q); }

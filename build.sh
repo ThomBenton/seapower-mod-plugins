@@ -1,13 +1,13 @@
 #!/bin/sh
 # Builds the plugins. Usage: ./build.sh <folder with the reference DLLs> [plugin ...]
-# Without plugin names it builds all seven. GarboEndDate and DcmHelicopters also need AnchorChain.dll. The DLLs are written to out/.
+# Without plugin names it builds all eight. GarboEndDate and DcmHelicopters also need AnchorChain.dll. The DLLs are written to out/.
 # Needs the Mono C# compiler (Debian/Ubuntu: apt install mono-mcs). See README.md for the reference DLLs.
 set -e
 [ -n "$1" ] || { sed -n 2,4p "$0"; exit 1; }
 R=$(cd "$1" && pwd)
 shift
 cd "$(dirname "$0")"
-[ $# -gt 0 ] || set -- TroopLanding ModernSquads StrfDismount Paradrop PolnocnyLanding GarboEndDate DcmHelicopters
+[ $# -gt 0 ] || set -- TroopLanding ModernSquads StrfDismount Paradrop PolnocnyLanding GarboEndDate DcmHelicopters IlluminationRockets
 L=""
 for d in mscorlib System System.Core netstandard Seapower-Scripts UnityEngine UnityEngine.CoreModule UnityEngine.IMGUIModule \
   UnityEngine.InputLegacyModule UnityEngine.PhysicsModule UnityEngine.AudioModule UnityEngine.AnimationModule \
@@ -28,11 +28,12 @@ for p in "$@"; do
   case $p in
     TroopLanding) n=Mi24aTroopLanding; s="Mi24aTroopLanding.cs";;
     ModernSquads) n=ModernSquads; s="ModernSquads.cs";;
-    StrfDismount) n=StrfDismount; s="StrfDismount.cs";;
-    Paradrop) n=Paradrop; s="Paradrop.cs Airland.cs Capture.cs DropMath.cs";;
-    PolnocnyLanding) n=PolnocnyLanding; s="PolnocnyLanding.cs";;
+    StrfDismount) n=StrfDismount; s="StrfDismount.cs ../Shared/FoldWindow.cs";;
+    Paradrop) n=Paradrop; s="Paradrop.cs Airland.cs Capture.cs DropMath.cs ../Shared/FoldWindow.cs";;
+    PolnocnyLanding) n=PolnocnyLanding; s="PolnocnyLanding.cs ../Shared/FoldWindow.cs";;
     GarboEndDate) n=CampaignEndDate; s="CampaignEndDate.cs";;
     DcmHelicopters) n=DcmHelicopters; s="DcmHelicopters.cs";;
+    IlluminationRockets) n=IlluminationRockets; s="IlluminationRockets.cs ../Shared/FoldWindow.cs";;
     *) echo "Unknown plugin: $p"; exit 1;;
   esac
   ( cd $p && mcs -nostdlib -noconfig -langversion:7 -optimize+ -target:library -out:../out/$n.dll $L $X $s )

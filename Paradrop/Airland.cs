@@ -552,25 +552,22 @@ namespace Paradrop
         // ---------------------------------------------------------------- panel
         static void LandButton(Landing g) { if (g.Step == 0 && !g.Sent) Send(g, null); }
 
-        Rect landWindow = new Rect(20, 380, 300, 10);
         void LandGUI()
         {
             if (landShown == null || landShown.A == null) return;
-            float k = Mathf.Max(1f, Screen.height / 1080f); var old = GUI.matrix;
-            GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1));
-            landWindow.x = Mathf.Clamp(landWindow.x, 0, Screen.width / k - 100); landWindow.y = Mathf.Clamp(landWindow.y, 0, Screen.height / k - 60);
-            landWindow = GUILayout.Window(0x504453, landWindow, id =>
-            {
-                var g = landShown; if (g == null || g.A == null) return;
-                GUILayout.Label(g.A.DisplayNameFull);
-                GUILayout.Label("On board: " + (g.Step == 6 || g.Step == 5 ? "nothing" : g.L.Title));
-                var all = Open(g); bool can = g.Step == 0 && !g.Sent;
-                GUILayout.Label(can && all.Count == 0 ? "No airfield to land at. Take one first." : can && g.Homeless ? "Lands and unloads by itself." : g.Status.Length > 0 ? g.Status : "Lands and unloads by itself.");
-                for (int i = 0; can && i < all.Count && i < 5; i++)
-                    if (GUILayout.Button("Land at " + all[i].DisplayNameFull + ", " + (Far(g, all[i]) / 1000f).ToString("0") + " km")) Send(g, all[i]);
-                GUI.DragWindow();
-            }, "Landing", GUILayout.Width(300)); Seen(2, landWindow);
-            GUI.matrix = old;
+            bool done = landShown.Step == 5 || landShown.Step == 6;
+            landWindow.Show("Landing", "Landing: " + (done ? "empty" : Aboard(landShown.S).ToString()) + (!done && landShown.Sent ? " ..." : ""), DrawLanding);
+        }
+
+        void DrawLanding()
+        {
+            var g = landShown; if (g == null || g.A == null) return;
+            GUILayout.Label(g.A.DisplayNameFull);
+            GUILayout.Label("On board: " + (g.Step == 6 || g.Step == 5 ? "nothing" : g.L.Title));
+            var all = Open(g); bool can = g.Step == 0 && !g.Sent;
+            GUILayout.Label(can && all.Count == 0 ? "No airfield to land at. Take one first." : can && g.Homeless ? "Lands and unloads by itself." : g.Status.Length > 0 ? g.Status : "Lands and unloads by itself.");
+            for (int i = 0; can && i < all.Count && i < 5; i++)
+                if (GUILayout.Button("Land at " + all[i].DisplayNameFull + ", " + (Far(g, all[i]) / 1000f).ToString("0") + " km")) Send(g, all[i]);
         }
     }
 

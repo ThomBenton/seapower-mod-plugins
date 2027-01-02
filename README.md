@@ -5,13 +5,16 @@ To play, subscribe on the Workshop. You don't need anything from here.
 
 | Plugin | DLL | Version | What it does | Used in |
 |---|---|---|---|---|
-| [TroopLanding](TroopLanding) | `Mi24aTroopLanding.dll` | 0.9.30 | Helicopters land and let troops, guns and vehicles out. Armoured vehicles let their squads out. | My Soviet and Polish helicopters, Warsaw Pact Air Power, Desant, Swedish ground forces, Swedish Armed Forces |
+| [TroopLanding](TroopLanding) | `Mi24aTroopLanding.dll` | 0.9.31 | Helicopters land and let troops, guns and vehicles out. Armoured vehicles let their squads out. | My Soviet and Polish helicopters, Warsaw Pact Air Power, Desant, Swedish ground forces, Swedish Armed Forces |
 | [ModernSquads](ModernSquads) | `ModernSquads.dll` | 0.3.0 | Makes the men of a rifle squad run when it moves. Bullets up to 14.5 mm do damage by their own power to a squad, instead of the game's minimum per hit. A destroyed squad disappears when its fire has died down. | Desant |
-| [StrfDismount](StrfDismount) | `StrfDismount.dll` | 0.3.0 | The Strf 9040B and C open the rear door and let their squad out. | Swedish ground forces, Swedish Armed Forces |
-| [Paradrop](Paradrop) | `Paradrop.dll` | 0.10.0 | The Il-76 drops squads and vehicles by parachute or lands and unloads them; the C-130 of the base game drops US squads by its side doors. Ground units can take airfields. | Ilyushin Il-76, C-130 Paradrop |
-| [PolnocnyLanding](PolnocnyLanding) | `PolnocnyLanding.dll` | 0.4.1 | The Polnocny-C runs up on a beach, opens the bow, lowers the ramp and lands six vehicles. AI ships do it by themselves. The idea of beaching the ship comes from Stan's Project 775 Ropucha-class Landing Ship, used with his permission. | Project 773 (Polnocny-C) |
+| [StrfDismount](StrfDismount) | `StrfDismount.dll` | 0.3.1 | The Strf 9040B and C open the rear door and let their squad out. | Swedish ground forces, Swedish Armed Forces |
+| [Paradrop](Paradrop) | `Paradrop.dll` | 0.10.1 | The Il-76 drops squads and vehicles by parachute or lands and unloads them; the C-130 of the base game drops US squads by its side doors. Ground units can take airfields. | Ilyushin Il-76, C-130 Paradrop |
+| [PolnocnyLanding](PolnocnyLanding) | `PolnocnyLanding.dll` | 0.4.2 | The Polnocny-C runs up on a beach, opens the bow, lowers the ramp and lands six vehicles. AI ships do it by themselves. The idea of beaching the ship comes from Stan's Project 775 Ropucha-class Landing Ship, used with his permission. | Project 773 (Polnocny-C) |
 | [GarboEndDate](GarboEndDate) | `CampaignEndDate.dll` | 0.2.1 | Ends a Dynamic Campaign Mod campaign on a set date and counts the war will. Hands chosen fleets and bases to the AI. | Operation Garbo 1992 (in testing, not on the Workshop) |
 | [DcmHelicopters](DcmHelicopters) | `DcmHelicopters.dll` | 0.1.0 | Lets helicopters with a base on land load as helicopters in Dynamic Campaign Mod battles. | Operation Garbo 1992 (in testing, not on the Workshop) |
+| [IlluminationRockets](IlluminationRockets) | `IlluminationRockets.dll` | 0.1.1 | The destroyers Öland and Uppland fire illumination rockets at night. Targets near a burning light are seen and aimed at almost as in daylight, by both sides. | HMS Öland (in testing, not on the Workshop) |
+
+`Shared/FoldWindow.cs` is the window that folds to a small button. It is built into Paradrop, StrfDismount, PolnocnyLanding and IlluminationRockets.
 
 A mod on the Workshop can have an older version than the one here. Each version that is uploaded gets a release tag in this repository.
 
@@ -44,6 +47,8 @@ mono tests.exe
 
 ## Changes
 
+- **Paradrop 0.10.1, StrfDismount 0.3.1, PolnocnyLanding 0.4.2, IlluminationRockets 0.1.1** (2 January 2027): the windows fold to a small button, which is how they start, and take clicks while the map is maximised, as in TroopLanding. The source of IlluminationRockets is new here.
+- **TroopLanding 0.9.31** (2 January 2027): when the Mi-24A or Mi-24D picks up a squad, men who come from behind run round the stub wings.
 - **Paradrop 0.10.0** (2 January 2027): full loads for the Il-76: 15 rifle squads by parachute and 18 to land with, and rifle squads beside or ahead of the vehicles; a third SA-9, and a BTR-D with the two BTR-ZD. The windows take clicks and can be moved while the map is maximised.
 - **Paradrop 0.9.0** (2 January 2027): side doors, first on the C-130 of the base game: eight US squads that match the year of the mission.
 - **PolnocnyLanding 0.4.1** (source added 1 January 2027): first version here, the same as in the mod on the Workshop.

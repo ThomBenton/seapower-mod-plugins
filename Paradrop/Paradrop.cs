@@ -1,4 +1,4 @@
-// Paradrop 0.10.0 - BepInEx 5 plugin for Sea Power 0.9.3 (own code, written against the game's Seapower-Scripts.dll).
+// Paradrop 0.10.1 - BepInEx 5 plugin for Sea Power 0.9.3 (own code, written against the game's Seapower-Scripts.dll).
 // 0.1.0: first version. 0.1.1: the game's own smoke for the braking rockets.
 // 0.2.0: our own Il-76 (sov_il76, loadouts Paradrop and ParadropBMD): its measured hold floor and ramp (class Bay); the men wait in the hold and walk out in two files.
 // 0.3.0: three BTR-D with troops as well (loadout ParadropBTRD of sov_il76, needs the BTR-D mod sov_btrd). The panel names the vehicle on board.
@@ -27,7 +27,7 @@
 // (UsRifles), 64 men, by both paratroop doors. The doors are painted on the game's model; the plugin lays a dark opening over them while the men leave (Cloths.Doorway).
 // 0.10.0: full loads for the Il-76. By parachute 15 squads (the official number is 126 men); rifle squads beside and ahead of the vehicles, who follow them out (Deck, in DropMath.cs).
 // A third vehicle in ParadropBTRZD (a BTR-D). The men stand closer and leave in five files; the squads are made one after the other while the ramp opens. Airland.cs: see there.
-// The windows take clicks over the maximised map too (Hover, as in TroopLanding 0.9.30).
+// 0.10.1: the windows fold to a small button, which is how they start, and take clicks over the maximised map too (Shared/FoldWindow.cs).
 // A transport flies over the drop point, opens its ramp and lets out squads or vehicles under parachutes. They come down as real land units.
 // The game flies the aircraft all the time. The plugin orders its height and speed for the run-in, holds its heading while the load leaves, and moves
 // what has left. A squad's own unit is made on the ground where its men will gather, unseen and out of play (HasControl off) until they are all there;
@@ -122,7 +122,7 @@ namespace Paradrop
         public Transform Doors; public GeoPosition Anchor; public bool Flying;                            // Flying: something of it is still between the hold and its place on the ground
     }
 
-    [BepInPlugin(Id, "Paradrop", "0.10.0")]
+    [BepInPlugin(Id, "Paradrop", "0.10.1")]
     public partial class Plugin : BaseUnityPlugin                               // the landings are in Airland.cs
     {
         public const string Id = "se.thomas.paradrop";
@@ -139,7 +139,7 @@ namespace Paradrop
         static ConfigEntry<KeyboardShortcut> cKey;
         static double nextScan;
         static bool broken; bool guiBroken;
-        Stick shown; Rect window = new Rect(20, 380, 300, 10);
+        Stick shown; Folding.FoldWindow dropWindow, landWindow, siegeWindow;
 
         void Awake()
         {
@@ -151,6 +151,9 @@ namespace Paradrop
             cMen = Config.Bind("Drop", "SecondsBetweenMen", 0.4f, "Time between two men in the same file.");
             cVeh = Config.Bind("Drop", "SecondsBetweenVehicles", 3f, "Time between two vehicles.");
             cKey = Config.Bind("Controls", "DropKey", new KeyboardShortcut(KeyCode.L, KeyCode.LeftControl), "Same as the main button of the panel.");
+            dropWindow = new Folding.FoldWindow(Config, "Panel", 0x504452, 300, 20, 380);
+            landWindow = new Folding.FoldWindow(Config, "Panel", 0x504453, 300, 20, 380);
+            siegeWindow = new Folding.FoldWindow(Config, "PanelAirfield", 0x504454, 320, 340, 380);
             // widths and lengths measured in the models
             var bmd1 = new Car { Id = "sov_bmd1", Name = "BMD-1 with five paratroopers", Short = "BMD-1", Crew = 7, Long = 5.4f, Nose = 2.72f, Slim = true };
             var bmd2 = new Car { Id = "sov_bmd2", Name = "BMD-2 with five paratroopers", Short = "BMD-2", Crew = 7, Long = 5.41f, Nose = 3.28f, Slim = true };
@@ -179,7 +182,7 @@ namespace Paradrop
             Patch(h, AccessTools.Method(typeof(LandUnit), "OnFixedUpdate"), nameof(Hooks.UnitPostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "WriteUnitData"), nameof(Hooks.WritePostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "LoadAdditionalUnitData"), nameof(Hooks.LoadPostfix));
-            Log.LogInfo("Paradrop 0.10.0 loaded. Aircraft and loadouts: " + string.Join(", ", new List<string>(Types.Keys).ToArray()));
+            Log.LogInfo("Paradrop 0.10.1 loaded. Aircraft and loadouts: " + string.Join(", ", new List<string>(Types.Keys).ToArray()));
             LandAwake(h);
             CaptureAwake(h);
         }
@@ -329,24 +332,9 @@ namespace Paradrop
             foreach (var s in air) foreach (var t in s.Teams) if (t.Made && !t.Closed) Unseen(t.U, true);     // parts loaded late are hidden too
         }
 
-        // ---- mouse over one of the windows: the game's interface, which takes every click over the maximised map, leaves it alone meanwhile
-        readonly Dictionary<int, Rect> seen = new Dictionary<int, Rect>(); int seenFrame = -10; bool hover; float hoverNext;
-        void Seen(int id, Rect r) { if (Time.frameCount != seenFrame) { seen.Clear(); seenFrame = Time.frameCount; } seen[id] = r; }
-        void Hover()
-        {
-            float k = Mathf.Max(1f, Screen.height / 1080f); Vector3 m = Input.mousePosition; var at = new Vector2(m.x / k, (Screen.height - m.y) / k);
-            bool drawn = !guiBroken && Time.frameCount - seenFrame <= 2, there = false;
-            if (drawn) foreach (var r in seen.Values) if (r.Contains(at)) there = true;
-            bool held = Input.GetMouseButton(0) || Input.GetMouseButton(1), want = held ? hover && drawn : there;      // not in the middle of a drag, neither the game's nor ours
-            if (want == hover && !(want && Time.unscaledTime > hoverNext)) return;  // said again now and then, in case the game has reset it
-            hover = want; hoverNext = Time.unscaledTime + 0.5f;
-            try { if (Singleton<MouseControlState>.InstanceExists(false)) Singleton<MouseControlState>.Instance.setMouseIsOverUIWindow(want); }
-            catch (Exception e) { hoverNext = float.MaxValue; Log.LogWarning("Mouse over the window: " + e.Message); }
-        }
-
         void Update()
         {
-            Hover();                                                            // always, also outside a mission: it must be able to let go
+            var bad = Folding.FoldWindow.Hover(); if (bad != null) Log.LogWarning(bad);
             if (broken) return;
             try
             {
@@ -982,17 +970,12 @@ namespace Paradrop
             {
                 LandGUI(); SiegeGUI();
                 if (shown == null || shown.A == null) return;
-                float k = Mathf.Max(1f, Screen.height / 1080f);
-                var old = GUI.matrix;
-                GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1));
-                window.x = Mathf.Clamp(window.x, 0, Screen.width / k - 100); window.y = Mathf.Clamp(window.y, 0, Screen.height / k - 60);
-                window = GUILayout.Window(0x504452, window, Draw, "Paradrop", GUILayout.Width(300)); Seen(1, window);
-                GUI.matrix = old;
+                dropWindow.Show("Paradrop", "Paradrop: " + Aboard(shown) + (shown.P == Phase.Idle ? "" : " ..."), Draw);
             }
             catch (Exception e) { if (e is ExitGUIException) throw; guiBroken = true; Log.LogError("Panel switched off after an error (the key still works): " + e); }
         }
 
-        void Draw(int id)
+        void Draw()
         {
             var s = shown;
             if (s == null || s.A == null) return;
@@ -1004,7 +987,6 @@ namespace Paradrop
             GUI.enabled = s.P == Phase.Armed || (s.P == Phase.Idle && Aboard(s) > 0 && s.Lack == null);
             if (GUILayout.Button(s.P == Phase.Armed ? "Cancel the drop" : s.P == Phase.Idle ? (s.A.HasWaypoints() ? "Drop at the next waypoint" : "Drop ahead") : "Dropping")) Button(s);
             GUI.enabled = true;
-            GUI.DragWindow();
         }
 
         // ---------------------------------------------------------------- small helpers

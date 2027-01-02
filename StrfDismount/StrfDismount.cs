@@ -6,6 +6,7 @@
 // Built on the ways of the Helicopter Troop Landing plugin (Walker, Figures, save keys), as a plugin of its own so the two never meet.
 // Saved with the game: StrfDismount_Troops (men still inside, 0 = empty) and StrfDismount_Auto. A mission can set either in the unit's
 // section: StrfDismount_Auto=True dismounts at the last waypoint (or at once, if the vehicle has none); StrfDismount_Troops=0 starts empty.
+// 0.3.1: the window folds to a small button, which is how it starts, and takes clicks over the maximised map (Shared/FoldWindow.cs).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -69,7 +70,7 @@ namespace StrfDismount
         public bool Started, Done;
     }
 
-    [BepInPlugin(Id, "Strf 90 Dismount", "0.3.0")]
+    [BepInPlugin(Id, "Strf 90 Dismount", "0.3.1")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Id = "se.thomas.strfdismount";
@@ -81,7 +82,7 @@ namespace StrfDismount
         static ConfigEntry<KeyboardShortcut> cKey;
         static double nextScan;
         Ifv shown;
-        Rect window = new Rect(20, 380, 280, 10);
+        Folding.FoldWindow window;
         bool guiBroken;
         static bool broken;
 
@@ -95,6 +96,7 @@ namespace StrfDismount
             cInterval = Config.Bind("Troops", "SecondsBetweenMen", 0.9f, "Time between two men in the door.");
             cShellFix = Config.Bind("Fixes", "LandUnitShellsPassOtherShells", true, "Shells, rockets and bullets fired by land units get no collider of their own, so no other round can hit them in flight. Without this, a squad's Grg m/86 round hit another round 15 m out and burst next to the squad.");
             cDiag = Config.Bind("Debug", "Diagnostics", false, "Write the hit, burst, pass and collision diagnostics to LogOutput.log.");
+            window = new Folding.FoldWindow(Config, "Panel", 0x53393044, 280, 20, 380);
             cKey = Config.Bind("Controls", "DismountKey", new KeyboardShortcut(KeyCode.L, KeyCode.LeftControl), "Same as the button of the panel (the Helicopter Troop Landing plugin uses the same key only for its helicopters).");
             var h = new Harmony(Id);
             Patch(h, AccessTools.Method(typeof(LandUnit), "OnFixedUpdate"), nameof(Hooks.SquadPostfix));
@@ -105,7 +107,7 @@ namespace StrfDismount
             if (mv != null && cShellFix.Value) h.Patch(mv, new HarmonyMethod(typeof(ShellFix), nameof(ShellFix.Pre)));
             Diag.On = cDiag.Value;
             if (Diag.On) PatchDiag(h);
-            Log.LogInfo("Strf 90 Dismount 0.3.0 loaded: swe_strf9040b (7 men), swe_strf9040c (6 men); land-unit shells pass other shells: " + (mv != null && cShellFix.Value) + "; diagnostics " + (Diag.On ? "ON" : "off"));
+            Log.LogInfo("Strf 90 Dismount 0.3.1 loaded: swe_strf9040b (7 men), swe_strf9040c (6 men); land-unit shells pass other shells: " + (mv != null && cShellFix.Value) + "; diagnostics " + (Diag.On ? "ON" : "off"));
         }
 
         // the 0.1.x diagnostics (LogOutput.log): hits on squads, bursts, shell passes and collisions. Off unless Diagnostics=true.
@@ -169,6 +171,7 @@ namespace StrfDismount
 
         void Update()
         {
+            var bad = Folding.FoldWindow.Hover(); if (bad != null) Log.LogWarning(bad);
             if (broken) return;
             try
             {
@@ -421,13 +424,7 @@ namespace StrfDismount
             if (guiBroken || shown == null || shown.V == null) return;
             try
             {
-                float k = Mathf.Max(1f, Screen.height / 1080f);
-                var old = GUI.matrix;
-                GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1));
-                window.x = Mathf.Clamp(window.x, 0, Screen.width / k - 100);
-                window.y = Mathf.Clamp(window.y, 0, Screen.height / k - 60);
-                window = GUILayout.Window(0x53393044, window, Draw, "Dismount", GUILayout.Width(280));
-                GUI.matrix = old;
+                window.Show("Dismount", "Troops: " + shown.Troops + (shown.Phase == St.Idle ? "" : " ..."), Draw);
             }
             catch (Exception e)
             {
@@ -437,7 +434,7 @@ namespace StrfDismount
             }
         }
 
-        void Draw(int id)
+        void Draw()
         {
             var s = shown;
             if (s == null || s.V == null) return;
@@ -447,7 +444,6 @@ namespace StrfDismount
             GUI.enabled = s.Phase == St.Idle && s.Troops > 0;
             if (GUILayout.Button(s.Phase == St.Idle ? "Dismount the squad" : "Dismounting...")) Order(s);
             GUI.enabled = true;
-            GUI.DragWindow();
         }
     }
 

@@ -5,6 +5,7 @@
 // 0.2.0: the ship can run her bow up on the beach, vehicles and troops that cannot swim wade ashore from there, and the load is
 // chosen in the panel. 0.3.0: bow doors, a folding ramp and vehicles that drive out over it. 0.4.0: AI ships land their load by themselves
 // at the end of their route, and the player can have it done too ("Land automatically"). Beaching idea: Stan's Ropucha landing ship mod, with his permission; the code here is our own.
+// 0.4.2: the window folds to a small button, which is how it starts, and takes clicks over the maximised map (Shared/FoldWindow.cs).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -75,7 +76,7 @@ namespace PolnocnyLanding
         public bool Ghost;                     // its colliders are off, so that it does not push the ship
     }
 
-    [BepInPlugin(Id, "Polnocny Landing", "0.4.1")]
+    [BepInPlugin(Id, "Polnocny Landing", "0.4.2")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Id = "se.thomas.polnocnylanding";
@@ -112,7 +113,7 @@ namespace PolnocnyLanding
 
         ShipState shown;
         float nextLook;
-        Rect window = new Rect(20, 380, 300, 10);
+        Folding.FoldWindow window;
         bool guiBroken, updateBroken;
 
         void Awake()
@@ -133,6 +134,7 @@ namespace PolnocnyLanding
             cMaxShipKnots = Config.Bind("Landing", "MaxShipKnots", 1.5f, "The ship must be slower than this to land vehicles.");
             cDraught = Config.Bind("Landing", "SwimDraughtMetres", 1.1f, "How deep a swimming vehicle sits in the water.");
             cSpacing = Config.Bind("Landing", "BeachSpacingMetres", 18f, "Distance between vehicles on the beach.");
+            window = new Folding.FoldWindow(Config, "Panel", 0x504C4E, 300, 20, 380);
             cKey = Config.Bind("Controls", "LandKey", new KeyboardShortcut(KeyCode.L, KeyCode.LeftControl), "Starts or pauses the landing for the selected ship.");
             cAi = Config.Bind("AI", "AiLandings", true, "Ships that are not the player's land their load when they reach the end of their route with a beach ahead.");
             cAiAngle = Config.Bind("AI", "MaxDegreesOffTheBow", 25f, "The beach must be this close to straight ahead for an AI landing.");
@@ -145,7 +147,7 @@ namespace PolnocnyLanding
             else Patch(h, AccessTools.Method(typeof(Vessel), "applyMainThrust"), nameof(Hooks.ThrustPrefix), nameof(Hooks.ThrustPostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "WriteUnitData"), null, nameof(Hooks.WritePostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "LoadAdditionalUnitData"), null, nameof(Hooks.LoadPostfix));
-            Log.LogInfo("Polnocny Landing 0.4.1 loaded. Ships: " + string.Join(", ", new List<string>(ShipIds).ToArray()));
+            Log.LogInfo("Polnocny Landing 0.4.2 loaded. Ships: " + string.Join(", ", new List<string>(ShipIds).ToArray()));
         }
 
         static void Patch(Harmony h, MethodInfo m, string pre, string post)
@@ -222,6 +224,7 @@ namespace PolnocnyLanding
 
         void Update()
         {
+            var bad = Folding.FoldWindow.Hover(); if (bad != null) Log.LogWarning(bad);
             if (updateBroken) return;
             try
             {
@@ -789,13 +792,7 @@ namespace PolnocnyLanding
             if (guiBroken || shown == null) return;
             try
             {
-                float k = Mathf.Max(1f, Screen.height / 1080f);
-                var old = GUI.matrix;
-                GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1));
-                window.x = Mathf.Clamp(window.x, 0, Screen.width / k - 100);
-                window.y = Mathf.Clamp(window.y, 0, Screen.height / k - 60);
-                window = GUILayout.Window(0x504C4E, window, Draw, "Landing", GUILayout.Width(300));
-                GUI.matrix = old;
+                window.Show("Landing", "Landing: " + (shown.Cargo.Count - shown.Landed) + (shown.Unloading || shown.Mode == Mode.RunningIn || (shown.Auto != Auto.Off && shown.Auto != Auto.Done) ? " ..." : ""), Draw);
             }
             catch (Exception e)
             {
@@ -805,7 +802,7 @@ namespace PolnocnyLanding
             }
         }
 
-        void Draw(int id)
+        void Draw()
         {
             var s = shown;
             if (s == null || s.Ship == null) return;
@@ -821,7 +818,6 @@ namespace PolnocnyLanding
                     if (s.Mode == Mode.RunningIn) s.Mode = Mode.Afloat;
                     s.Ship.setTelegraph(0);
                 }
-                GUI.DragWindow();
                 return;
             }
             GUI.enabled = s.Landed == 0 && !s.Unloading && Loads.Count > 1;
@@ -852,7 +848,6 @@ namespace PolnocnyLanding
             GUI.enabled = s.Unloading || CanLand(s);
             if (GUILayout.Button(s.Unloading ? "Pause landing" : s.Landed > 0 ? "Continue landing" : "Start landing")) Toggle(s);
             GUI.enabled = true;
-            GUI.DragWindow();
         }
     }
 

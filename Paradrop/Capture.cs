@@ -23,7 +23,6 @@ namespace Paradrop
         static readonly List<LandUnit> fields = new List<LandUnit>(), armed = new List<LandUnit>();
         static double nextSiege, lastSiege = -1; static Siege siegeShown; static Siege take;
         static BepInEx.Configuration.ConfigEntry<int> cUnits; static BepInEx.Configuration.ConfigEntry<float> cNear, cClear, cHold, cSpare;
-        Rect siegeWindow = new Rect(340, 380, 320, 10);
 
         void CaptureAwake(Harmony h)
         {
@@ -194,29 +193,25 @@ namespace Paradrop
         {
             bool after = won != null && waiting.Count > 0;
             if (!after && (siegeShown == null || siegeShown.Field == null)) return;
-            float k = Mathf.Max(1f, Screen.height / 1080f); var old = GUI.matrix;
-            GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1));
-            siegeWindow.x = Mathf.Clamp(siegeWindow.x, 0, Screen.width / k - 100); siegeWindow.y = Mathf.Clamp(siegeWindow.y, 0, Screen.height / k - 60);
-            siegeWindow = GUILayout.Window(0x504454, siegeWindow, id =>
+            siegeWindow.Show("Airfield", after ? "Airfield taken: send in" : siegeShown.Grip.Ready ? "Airfield: take it" : siegeShown.Grip.Held > 0 ? "Airfield: " + Math.Floor(siegeShown.Grip.Held).ToString("0") + " s" : "Airfield", DrawSiege);
+        }
+
+        void DrawSiege()
+        {
+            if (won != null && waiting.Count > 0)
             {
-                if (won != null && waiting.Count > 0)
-                {
-                    GUILayout.Label(won.DisplayNameFull + " is ours. Send in:");
-                    foreach (var g in waiting) if (g.A != null && GUILayout.Button(g.A.DisplayNameFull)) sendIn = g;
-                    if (GUILayout.Button("Close")) closeWon = true;
-                    GUI.DragWindow(); return;
-                }
-                var s = siegeShown; if (s == null || s.Field == null) return;
-                GUILayout.Label(s.Field.DisplayNameFull + (s.By.RelationshipTo(s.Field._taskforce) == RelationsState.Hostile ? " (hostile)" : " (neutral)"));
-                GUILayout.Label(s.Grip.Tell(cNear.Value));
-                GUI.enabled = s.Grip.Ready;
-                if (GUILayout.Button("Take airfield")) take = s;                  // done in Update, not in the middle of drawing
-                GUI.enabled = true;
-                if (s.Grip.Ready && GUILayout.Button("Not now")) s.Later = true;
-                GUI.DragWindow();
-            }, "Airfield", GUILayout.Width(320));
-            Seen(3, siegeWindow);
-            GUI.matrix = old;
+                GUILayout.Label(won.DisplayNameFull + " is ours. Send in:");
+                foreach (var g in waiting) if (g.A != null && GUILayout.Button(g.A.DisplayNameFull)) sendIn = g;
+                if (GUILayout.Button("Close")) closeWon = true;
+                return;
+            }
+            var s = siegeShown; if (s == null || s.Field == null) return;
+            GUILayout.Label(s.Field.DisplayNameFull + (s.By.RelationshipTo(s.Field._taskforce) == RelationsState.Hostile ? " (hostile)" : " (neutral)"));
+            GUILayout.Label(s.Grip.Tell(cNear.Value));
+            GUI.enabled = s.Grip.Ready;
+            if (GUILayout.Button("Take airfield")) take = s;                      // done in Update, not in the middle of drawing
+            GUI.enabled = true;
+            if (s.Grip.Ready && GUILayout.Button("Not now")) s.Later = true;
         }
 
         // ---------------------------------------------------------------- the troops leave the airfield whole
