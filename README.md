@@ -5,7 +5,7 @@ To play, subscribe on the Workshop. You don't need anything from here.
 
 | Plugin | DLL | Version | What it does | Used in |
 |---|---|---|---|---|
-| [TroopLanding](TroopLanding) | `Mi24aTroopLanding.dll` | 0.9.28 | Helicopters land and let troops, guns and vehicles out. Armoured vehicles let their squads out. | My Soviet and Polish helicopters, Warsaw Pact Air Power, Desant, Swedish ground forces, Swedish Armed Forces |
+| [TroopLanding](TroopLanding) | `Mi24aTroopLanding.dll` | 0.9.29 | Helicopters land and let troops, guns and vehicles out. Armoured vehicles let their squads out. | My Soviet and Polish helicopters, Warsaw Pact Air Power, Desant, Swedish ground forces, Swedish Armed Forces |
 | [ModernSquads](ModernSquads) | `ModernSquads.dll` | 0.3.0 | Makes the men of a rifle squad run when it moves. Bullets up to 14.5 mm do damage by their own power to a squad, instead of the game's minimum per hit. A destroyed squad disappears when its fire has died down. | Desant |
 | [StrfDismount](StrfDismount) | `StrfDismount.dll` | 0.3.0 | The Strf 9040B and C open the rear door and let their squad out. | Swedish ground forces, Swedish Armed Forces |
 | [Paradrop](Paradrop) | `Paradrop.dll` | 0.9.0 | The Il-76 drops squads and vehicles by parachute or lands and unloads them; the C-130 of the base game drops US squads by its side doors. Ground units can take airfields. | Ilyushin Il-76, C-130 Paradrop |
@@ -48,6 +48,7 @@ mono tests.exe
 - **PolnocnyLanding 0.4.1** (source added 1 January 2027): first version here, the same as in the mod on the Workshop.
 - **Paradrop 0.8.0** (1 January 2027): three BMD-4 or two BMD-4M by parachute, two BMD-4M with two squads to land with; the squads with an anti-aircraft gunner match the year of the mission as well (SA-7 before 1994, Igla after that).
 - **StrfDismount 0.3.0** (1 January 2027): in missions from 2025 on, the Strf 9040B and C carry soldiers of 2025 instead of those of about 2000.
+- **TroopLanding 0.9.29** (2 January 2027): helicopters can pick a squad up again: they land beside it, the men run to the doors and climb in, and the squad leaves the map until it is landed again.
 - **TroopLanding 0.9.28** (2 January 2027): the troop window is a small button until it is clicked and remembers its place; the MH-6 can hover and let its men slide down ropes, also over forest, towns and slopes.
 - **TroopLanding 0.9.27** (1 January 2027): the teams of six from the MH-6 walk again; in 0.9.26 they appeared at their place at once.
 - **TroopLanding 0.9.26** (1 January 2027): the MH-6 Little Bird. Six men sit outside on two benches and step off on both sides; teams of six from the US squads of 2000 and 2025.

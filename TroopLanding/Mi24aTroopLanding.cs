@@ -115,6 +115,9 @@
 // 0.9.26: the MH-6 Little Bird (usa_mh6, mod usa_littlebird). Six men sit outside on two benches, three on each side, and step off on both sides at once. "Assault2000" carries
 //        us_2000_squad6, "Assault2025" us_2025_squad6: the first six men of us_2000_squad and us_2025_squad, same OBJ and run file, as the squads of five. A helicopter with
 //        several loads of men has a set of seated figures for each: mh6_man01_2000, mh6_man01_2025 and so on, the ending is that of the loadout "Assault...".
+// 0.9.29: picking troops up again (asked for on the Workshop). "Pick up troops" (Ctrl+Alt+L, or TroopLanding_PickUp=True in a mission): the helicopter lands beside the nearest own squad
+//        that fits, near its last waypoint if it has one; the men run to the doors, climb in, the squad leaves the map (the game's own despawnObject) and the helicopter takes off. Several
+//        squads within 200 m are taken one after another while there is room. It can land them again. Helicopters with seated figures only take their own kind of squad.
 // 0.9.28: 1) the panels fold up to a small button, which is how they start (asked for on the Workshop). Click it to open, "-" to fold; drag it by its left edge. Open or folded, and
 //        where it stands, is remembered in the config. 2) fast roping from the MH-6 (Layout.Fast): "Rope the troops down" (Ctrl+Shift+L, or TroopLanding_Rope=True in a mission). It hovers
 //        10 m up, 25 m over forest and towns, lets a rope down from the bar on each side, the men slide down one after another, the ropes are dropped and it flies on. Slopes of up to
@@ -172,6 +175,10 @@ namespace Mi24aTroopLanding
         public float DoorAt;                 // 0 shut, 1 open
         public List<Transform[]> Seats;      // seated figures, each with its lower levels of detail
         public int SeatsShown = -1;
+        // picking up
+        public bool Picking, PickFirst, Took, CanPick;
+        public LandUnit Fetch;
+        public readonly List<Walker> Boarders = new List<Walker>();
         // fast roping
         public bool Roping, RopeFirst;       // this time by rope; the mission asks for it
         public float Hover;                  // metres between the skids and the ground
@@ -609,13 +616,13 @@ namespace Mi24aTroopLanding
         public float Out, Swing, Fall;       // side; 0..1 from the bench to the rope; metres slid
     }
 
-    [BepInPlugin(Id, "Helicopter Troop Landing", "0.9.28")]
+    [BepInPlugin(Id, "Helicopter Troop Landing", "0.9.29")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Id = "se.thomas.mi24atrooplanding";
         internal const float M = 67.2f;                 // metres per game unit
         const float Knot = 0.514444f, KnotsToUnits = 0.007655409f;
-        internal const string KeyKnown = "Mi24aLanding_Known", KeyTroops = "Mi24aLanding_Troops", KeyAuto = "Mi24aLanding_Auto", KeyZone = "Mi24aLanding_Zone", KeyFire = "TroopLanding_WeaponStatus", KeyRope = "TroopLanding_Rope";
+        internal const string KeyKnown = "Mi24aLanding_Known", KeyTroops = "Mi24aLanding_Troops", KeyAuto = "Mi24aLanding_Auto", KeyZone = "Mi24aLanding_Zone", KeyFire = "TroopLanding_WeaponStatus", KeyRope = "TroopLanding_Rope", KeyPick = "TroopLanding_PickUp";
 
         internal static ManualLogSource Log;
         internal class Item { public string Unit, Name; public int Crew; public float Long; public string Crewmen; }   // Long: a vehicle's length in metres (it waits deeper in the hold)
@@ -635,7 +642,7 @@ namespace Mi24aTroopLanding
         static ConfigEntry<string> cTypes;
         static ConfigEntry<float> cSlope, cSearch, cOut, cRun, cInterval;
         static ConfigEntry<bool> cWait, cDoors, cBoth;
-        static ConfigEntry<KeyboardShortcut> cKey, cRopeKey;
+        static ConfigEntry<KeyboardShortcut> cKey, cRopeKey, cPickKey;
         static ConfigEntry<bool> cOpen;
         static ConfigEntry<int> cX, cY;
         static double nextScan;
@@ -663,6 +670,7 @@ namespace Mi24aTroopLanding
             cBoth = Config.Bind("Troops", "UseBothDoors", true, "Half the men leave on each side; those on the far side run round the nose to the squad.");
             cKey = Config.Bind("Controls", "LandKey", new KeyboardShortcut(KeyCode.L, KeyCode.LeftControl), "Same as the main button of the panel.");
             cRopeKey = Config.Bind("Controls", "RopeKey", new KeyboardShortcut(KeyCode.L, KeyCode.LeftControl, KeyCode.LeftShift), "Rope the troops down (MH-6).");
+            cPickKey = Config.Bind("Controls", "PickUpKey", new KeyboardShortcut(KeyCode.L, KeyCode.LeftControl, KeyCode.LeftAlt), "Pick up the nearest squad.");
             cOpen = Config.Bind("Panel", "Open", false, "The panel is open. False: only a small button is shown until it is clicked. Changed by clicking in the game.");
             cX = Config.Bind("Panel", "X", 20, "Where the panel or its button stands, from the left edge of the screen. Changed by dragging it in the game.");
             cY = Config.Bind("Panel", "Y", 380, "The same, from the top.");
@@ -747,7 +755,7 @@ namespace Mi24aTroopLanding
             Patch(h, AccessTools.Method(typeof(LandUnit), "OnFixedUpdate"), nameof(Hooks.SquadPostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "WriteUnitData"), nameof(Hooks.WritePostfix));
             Patch(h, AccessTools.Method(typeof(SaveLoadManager), "LoadAdditionalUnitData"), nameof(Hooks.LoadPostfix));
-            Log.LogInfo("Helicopter Troop Landing 0.9.28 loaded. Helicopters: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ". Vehicles: " + string.Join(", ", new List<string>(VTypes.Keys).ToArray()));
+            Log.LogInfo("Helicopter Troop Landing 0.9.29 loaded. Helicopters: " + string.Join(", ", new List<string>(Types.Keys).ToArray()) + ". Vehicles: " + string.Join(", ", new List<string>(VTypes.Keys).ToArray()));
         }
 
         static void Patch(Harmony h, MethodInfo m, string post)
@@ -897,13 +905,14 @@ namespace Mi24aTroopLanding
                     Seed(s);
                     Log.LogInfo(o.getUIDAndDisplayName() + ": " + Troops(s) + " troops on board" + (s.Auto ? ", lands by itself" : ""));
                 }
-                if (s.L != null && s.L.Seated != null && s.Walkers.Count == 0) ShowSeats(s, Troops(s));
+                if (s.L != null && s.L.Seated != null && s.Walkers.Count == 0 && s.Boarders.Count == 0) ShowSeats(s, Troops(s));
                 if (s.SlingMode && s.Load == null && !s.SlingDone && s.H.HasControl) hookUp.Add(s);   // made after the loop: a new unit changes the list
                 if (s.Auto && !s.AutoDone && s.Phase == Phase.Flying && s.H.HasControl && (!s.SlingMode || s.Load != null))
                 {
                     s.AutoDone = true;
                     s.From = Geo(o.transform.position);
-                    if (Troops(s) > 0 || s.Load != null) { s.Roping = s.RopeFirst && s.L != null && s.L.Ropes != null; Arm(s); }
+                    if (Troops(s) > 0 || s.Load != null) { s.Picking = false; s.Roping = s.RopeFirst && s.L != null && s.L.Ropes != null; Arm(s); }
+                    else if (s.PickFirst) PickUp(s);
                 }
             }
             foreach (var h in hookUp) HookUp(h);
@@ -926,6 +935,8 @@ namespace Mi24aTroopLanding
                 if (shown != null && (shown.H == null || shown.H.IsDestroyed || !shown.H.HasControl)) shown = null;
                 if (shown != null && cKey.Value.IsDown()) Main(shown);
                 if (shown != null && shown.L.Ropes != null && cRopeKey.Value.IsDown() && (shown.Phase != Phase.Flying || Troops(shown) > 0)) Main(shown, true);
+                if (shown != null) shown.CanPick = (shown.Phase == Phase.Flying || (shown.Phase == Phase.Ground && shown.Unloaded && !shown.Roping && !shown.SlingFlight && shown.Walkers.Count == 0)) && Takes(shown);
+                if (shown != null && cPickKey.Value.IsDown() && shown.CanPick) PickUp(shown);
                 if (!GameTime.IsPaused()) Scan();
             }
             catch (Exception e) { updateBroken = true; Log.LogError("Stopped after an error: " + e); }
@@ -938,11 +949,20 @@ namespace Mi24aTroopLanding
             {
                 foreach (var s in Helis.Values)
                 {
+                    if (s.Boarders.Count > 0 && (s.H == null || s.H.IsDestroyed)) Stay(s);
                     if (s.H != null) Doors(s, GameTime.deltaTime);
                     if (s.Movers.Count > 0) Move(s, GameTime.deltaTime);
                     if (s.Load != null) Swing(s, 0f);                   // the pendulum steps with the physics (FixedPostfix); here it is only drawn
                     Lines(s, GameTime.deltaTime);
                     if (s.Walkers.Count > 0) Walk(s.Walkers, GameTime.deltaTime);
+                    if (s.Boarders.Count > 0) foreach (var w in s.Boarders) Enter(w, GameTime.deltaTime);
+                }
+                if (leaving.Count > 0)
+                {
+                    var gone = leaving.ToArray(); leaving.Clear();
+                    foreach (var u in gone)
+                        try { if (u != null) u.despawnObject(true); }
+                        catch (Exception e) { Log.LogError("Taking a squad on board off the map failed: " + e); }
                 }
                 foreach (var v in Vehs.Values) if (v.U != null) VStep(v, GameTime.deltaTime);
                 Figures.March(GameTime.deltaTime);
@@ -962,8 +982,8 @@ namespace Mi24aTroopLanding
         {
             switch (s.Phase)
             {
-                case Phase.Flying: s.Roping = rope; Arm(s); return;
-                case Phase.Armed: s.Phase = Phase.Flying; s.HasZone = false; s.Status = ""; return;
+                case Phase.Flying: s.Roping = rope; s.Picking = false; Arm(s); return;
+                case Phase.Armed: s.Phase = Phase.Flying; s.HasZone = false; if (s.Picking) { s.Picking = s.FixedZone = false; s.Fetch = null; s.H.RemoveWaypoints(); } s.Status = ""; return;
                 case Phase.Approach:
                 case Phase.Down: Leave(s, "Landing broken off"); return;
                 case Phase.Ground: if (s.Unloaded) Leave(s, "Take-off ordered"); return;
@@ -975,11 +995,13 @@ namespace Mi24aTroopLanding
             s.Phase = Phase.Armed;
             if (!s.FixedZone) s.HasZone = false;
             s.NextCheck = 0;
-            Log.LogInfo((s.Roping ? "Roping ordered: " : "Landing ordered: ") + s.H.getUIDAndDisplayName() + ", " + Troops(s) + " troops on board");
+            Log.LogInfo((s.Picking ? "Pick-up ordered: " : s.Roping ? "Roping ordered: " : "Landing ordered: ") + s.H.getUIDAndDisplayName() + ", " + Troops(s) + " troops on board");
         }
 
         static void Leave(Heli s, string why)
         {
+            if (s.Boarders.Count > 0) Stay(s);
+            s.Picking = false; s.Fetch = null;
             s.Phase = Phase.Up;
             s.Since = GameTime.missionElapsedTime;
             Log.LogInfo(why + ": " + s.H.getUIDAndDisplayName());
@@ -993,6 +1015,12 @@ namespace Mi24aTroopLanding
             s.NextCheck = now + 0.5;
             var h = s.H;
             Vector3 p = h.transform.position;
+            if (s.Picking)
+            {
+                if (s.Fetch == null || s.Fetch.IsDestroyed || s.Fetch.IsDespawned) s.Fetch = Nearest(s, Local(s.Zone), 1500f);
+                if (s.Fetch == null) { s.Phase = Phase.Flying; s.HasZone = s.FixedZone = s.Picking = false; s.Status = "The squad is gone."; return; }
+                s.Zone = Geo(s.Fetch.transform.position); s.FixedZone = true;
+            }
             GeoPosition want = s.FixedZone ? s.Zone : Geo(p);
             bool there = !s.FixedZone;
             if (!s.FixedZone && h.HasWaypoints())
@@ -1004,14 +1032,16 @@ namespace Mi24aTroopLanding
             float v = Mathf.Max(0, h.getVelocityInKnots()) * Knot;
             float d = Flat(Local(want) - p).magnitude * M;
             float brake = v * v / (2 * 1.4f) + 150f;
-            if (d > brake + 900f) { s.Status = (s.Roping ? "Roping at the last waypoint, " : "Landing at the last waypoint, ") + Dist(d) + " to go."; if (s.FixedZone && !h.HasWaypoints()) h.setWaypointTask(want); return; }
+            if (d > brake + 900f) { s.Status = (s.Picking ? "Flying to the squad, " : s.Roping ? "Roping at the last waypoint, " : "Landing at the last waypoint, ") + Dist(d) + " to go."; if (s.FixedZone && !h.HasWaypoints()) h.setWaypointTask(want); return; }
             string wrong;
             GeoPosition zone;
-            if (!FindZone(s, want, out zone, out wrong))
+            bool found = FindZone(s, want, out zone, out wrong);
+            if (found && s.Picking && Flat(Local(zone) - Local(want)).magnitude * M > 200f) { found = false; wrong = "no open ground near the squad"; }
+            if (!found)
             {
-                s.Status = (s.Roping ? "No roping there: " + wrong + ". Move the last waypoint." : "No landing there: " + wrong + ". Move the last waypoint to open ground.");
+                s.Status = s.Picking ? "Can't land there: " + wrong + ". Move the squad to open ground." : (s.Roping ? "No roping there: " + wrong + ". Move the last waypoint." : "No landing there: " + wrong + ". Move the last waypoint to open ground.");
                 if (s.Zoned != wrong) { s.Zoned = wrong; Log.LogInfo(h.getUIDAndDisplayName() + ": no landing zone near " + Text(want) + ": " + wrong); }
-                if (there || d < brake) { s.Phase = Phase.Flying; s.FixedZone = false; }
+                if (there || d < brake) { s.Phase = Phase.Flying; s.FixedZone = s.Picking = false; s.Fetch = null; }
                 return;
             }
             d = Flat(Local(zone) - p).magnitude * M;
@@ -1031,7 +1061,8 @@ namespace Mi24aTroopLanding
             s.Vy = 0;
             var e = h.transform.eulerAngles;
             s.Yaw = e.y; s.Pitch = Mathf.DeltaAngle(0, e.x); s.Roll = Mathf.DeltaAngle(0, e.z);
-            s.Gear = s.Unloaded = s.SquadOut = false; s.Wave = 0;
+            s.Gear = s.Unloaded = s.SquadOut = s.Took = false; s.Wave = 0;
+            if (s.Picking && s.Fetch != null) s.Fetch.RemoveWaypoints();
             s.LineOut = s.LineFall = s.LineV = s.Sway = 0; Coil(s); s.LinesDone = false; s.LineTop = null;
             if (s.Roping) s.Hover = Tall(zone) ? s.L.Ropes.High : s.L.Ropes.Low;
             s.SlingFlight = s.Load != null;
@@ -1055,7 +1086,7 @@ namespace Mi24aTroopLanding
         // ---------------------------------------------------------------- flying it down and up again
         internal static void Step(Heli s, float dt)
         {
-            if (s.H == null || s.H.IsDestroyed || !s.H.HasControl) { if (s.Phase != Phase.Flying) { s.Phase = Phase.Flying; s.HasZone = false; } return; }
+            if (s.H == null || s.H.IsDestroyed || !s.H.HasControl) { if (s.Phase != Phase.Flying) { s.Phase = Phase.Flying; s.HasZone = false; } if (s.Boarders.Count > 0) Stay(s); s.Picking = false; return; }
             if (s.Phase == Phase.Flying) return;
             if (s.Phase == Phase.Armed) { Watch(s); return; }
             for (int k = 0; k < 40 && dt > 0; k++, dt -= 0.05f)
@@ -1159,6 +1190,7 @@ namespace Mi24aTroopLanding
                 if (t > 2.5) Leave(s, "Load set down, flying on");
                 return;
             }
+            if (s.Picking) { Boarding(s, t); return; }
             if (!s.SquadOut)
             {
                 if (Troops(s) == 0) { s.Unloaded = true; s.Status = s.Roping ? "No troops on board." : "On the ground, no troops on board."; if (!s.Wait && t > 6) Leave(s, "Taking off"); return; }
@@ -1189,9 +1221,9 @@ namespace Mi24aTroopLanding
                 s.Since = GameTime.missionElapsedTime;
                 return;
             }
-            if (s.Wait) { if (Troops(s) == 0) s.Status = s.Roping ? "Troops out. Waiting in the hover." : "Troops out. Waiting on the ground."; return; }
-            s.Status = "Troops out.";
-            if (t > 2) Leave(s, Troops(s) > 0 ? "Not all troops could get out, taking off" : "Troops out, taking off");
+            if (s.Wait) { if (s.Took) s.Status = "Troops on board. Waiting on the ground."; else if (Troops(s) == 0) s.Status = s.Roping ? "Troops out. Waiting in the hover." : "Troops out. Waiting on the ground."; return; }
+            s.Status = s.Took ? "Troops on board." : "Troops out.";
+            if (t > 2) Leave(s, s.Took ? "Troops on board, taking off" : Troops(s) > 0 ? "Not all troops could get out, taking off" : "Troops out, taking off");
         }
 
         static void Up(Heli s, float dt)
@@ -1260,6 +1292,230 @@ namespace Mi24aTroopLanding
             h._velocityInKnots = v / Knot;
             h._velocityInUnity = h._velocityInKnots * KnotsToUnits;
             h._velocityVecInUnity = new Vector3(s.Vel.x, s.Vy, s.Vel.y) / M;
+        }
+
+        // ---------------------------------------------------------------- picking up
+        static readonly List<LandUnit> leaving = new List<LandUnit>();
+        static int Size(string id) { return id.EndsWith("_squad5", StringComparison.Ordinal) ? 5 : id.EndsWith("_squad6", StringComparison.Ordinal) ? 6 : 8; }
+
+        // has it room for one more squad?
+        static bool Takes(Heli s)
+        {
+            if (s.L == null || s.SlingMode || (s.L.Seated != null && !Assault(s.H))) return false;
+            int squads = 0;
+            foreach (var e in s.H.GroundCargoManifest) if (e.Personnel > 0 && Figures.IsSquad(e.GroundUnitId)) squads += Mathf.CeilToInt(e.Personnel / (float)Size(e.GroundUnitId));
+            return squads < s.Squads && s.H._obp._transportCapacity - Troops(s) >= 5;
+        }
+
+        static bool Fits(Heli s, LandUnit u)
+        {
+            if (u == null || u.IsDestroyed || u.IsDespawned || !u.HasControl || u._obp == null || u._taskforce != s.H._taskforce) return false;
+            string id = u._obp._objectIniName;
+            if (!Figures.IsSquad(id) || !u._isMobileAndCanMove || Size(id) > s.H._obp._transportCapacity - Troops(s)) return false;
+            if (s.L.Seated != null && id != s.Squad) return false;      // the figures in the seats are of one kind
+            foreach (var e in s.H.GroundCargoManifest) if (e.Personnel > 0 && Figures.IsSquad(e.GroundUnitId) && e.GroundUnitId != id) return false;
+            var f = Figures.Of(u);
+            if (f != null && f.Busy) return false;
+            foreach (var o in Helis.Values) if (o != s && o.Picking && o.Fetch == u) return false;
+            return true;
+        }
+
+        static LandUnit Nearest(Heli s, Vector3 from, float metres)
+        {
+            LandUnit best = null; float d = metres;
+            foreach (var o in Singleton<ObjectsManager>.Instance._listOfAllObjects)
+            {
+                var u = o as LandUnit;
+                if (u == null) continue;
+                float k = Flat(u.transform.position - from).magnitude * M;
+                if (k < d && Fits(s, u)) { d = k; best = u; }
+            }
+            return best;
+        }
+
+        static void PickUp(Heli s)
+        {
+            if (!Takes(s)) return;
+            var h = s.H;
+            if (s.Phase == Phase.Ground)                                // already standing there
+            {
+                if (Nearest(s, h.transform.position, 200f) == null) { s.Status = "No squad that fits within 200 m."; return; }
+                s.Picking = true; s.Fetch = null; s.SquadOut = s.Unloaded = s.Took = false;
+                s.Since = GameTime.missionElapsedTime;
+                return;
+            }
+            if (s.Phase != Phase.Flying) return;
+            Vector3 from = h.transform.position; bool way = false;
+            if (h.HasWaypoints())
+            {
+                var all = h.GetAllWaypointsGeoPositions(false);
+                if (all != null && all.Count > 0) { from = Local(all[all.Count - 1].Item1); way = true; }
+            }
+            var u = Nearest(s, from, way ? 2000f : 20000f);
+            if (u == null && way) u = Nearest(s, h.transform.position, 20000f);
+            if (u == null) { s.Status = "No squad that fits within 20 km."; return; }
+            s.Picking = true; s.Roping = false; s.Fetch = u;
+            s.Zone = Geo(u.transform.position); s.FixedZone = true;
+            h.RemoveWaypoints();
+            Arm(s);
+            Log.LogInfo(h.getUIDAndDisplayName() + " picks up " + u.getUIDAndDisplayName());
+        }
+
+        static void Boarding(Heli s, double t)
+        {
+            var h = s.H;
+            if (s.Boarders.Count == 0)
+            {
+                s.Status = s.L.Rear != null ? "Opening the rear doors." : "Ready for the troops.";
+                if (t < 1.5 || (DoorsMoving(s, 1) && t < s.L.Seconds + 8)) return;
+                var u = s.Fetch != null && Fits(s, s.Fetch) && Flat(s.Fetch.transform.position - h.transform.position).magnitude * M < 250f ? s.Fetch : Takes(s) ? Nearest(s, h.transform.position, 200f) : null;
+                s.Fetch = u;
+                if (u != null && Call(s, u)) { s.SquadOut = true; s.Since = GameTime.missionElapsedTime; return; }
+                s.Picking = false; s.Fetch = null; s.SquadOut = s.Unloaded = true;
+                s.Since = GameTime.missionElapsedTime;
+                if (!s.Took) { s.Status = "No squad to pick up."; Log.LogInfo(h.getUIDAndDisplayName() + ": no squad to pick up"); }
+                return;
+            }
+            var unit = s.Fetch;
+            if (unit == null || unit.IsDestroyed) { Stay(s); s.Fetch = null; return; }
+            int n = 0;
+            foreach (var w in s.Boarders) if (w.Done) n++;
+            s.Status = "Troops on board: " + n + " of " + s.Boarders.Count + ".";
+            if (n < s.Boarders.Count && t < 150) return;
+            string id = unit._obp._objectIniName; int men = Size(id);
+            bool first = true;
+            foreach (var e in h.GroundCargoManifest) if (e.Personnel > 0 && Figures.IsSquad(e.GroundUnitId)) first = false;
+            if (first) { s.Squad = id; s.Men = men; }
+            h.GroundCargoManifest.Add(new GroundCargoManifestEntry { GroundUnitId = id, DisplayName = SquadName(id), Personnel = men });
+            h._obp.CurrentTransportedOnBoard.Value += men;
+            s.Boarders.Clear(); s.SeatsShown = -1; s.Took = true; s.Fetch = null;
+            Log.LogInfo(unit.getUIDAndDisplayName() + " is on board " + h.getUIDAndDisplayName() + ", " + Troops(s) + " troops in all");
+            leaving.Add(unit);                                          // taken off the map in LateUpdate: here the game is going through its list of units
+            s.Since = GameTime.missionElapsedTime - 1.5;                // the next one, if there is room and one is near
+        }
+
+        // the men start for the doors
+        static bool Call(Heli s, LandUnit u)
+        {
+            var h = s.H;
+            string id = u._obp._objectIniName;
+            var found = new Dictionary<string, Transform>();
+            foreach (var x in u.GetComponentsInChildren<Transform>(true)) if (!found.ContainsKey(x.name)) found[x.name] = x;
+            var figures = Figures.Of(u);
+            float up = -Wheels(s);
+            Vector3 mid = h.transform.InverseTransformPoint(u.transform.position) * 68f;
+            int near = mid.x < 0 ? -1 : 1;
+            var exits = s.L.Exits;
+            var used = new Dictionary<int, int>();
+            var seats = new List<KeyValuePair<int, Transform[]>>();
+            if (FindSeats(s) != null) for (int i = 0; i < s.Seats.Count; i++) if (s.Seats[i][0] != null && s.Seats[i][0].localScale.sqrMagnitude == 0) seats.Add(new KeyValuePair<int, Transform[]>(i % 2 == 0 ? -1 : 1, s.Seats[i]));
+            var men = new List<Transform>();
+            for (int i = 1; i <= 16; i++) { Transform x; if (found.TryGetValue(Figures.Man(id) + i, out x)) men.Add(x); }
+            men.Sort((a, b) => (a.position - h.transform.position).sqrMagnitude.CompareTo((b.position - h.transform.position).sqrMagnitude));
+            for (int i = 0; i < men.Count; i++)
+            {
+                var m = men[i];
+                var w = new Walker { Unit = u, T = m, Heli = h.transform, RestPos = m.localPosition, RestRot = m.localRotation, Scale = m.localScale, Delay = 0.25f * i, Pace = 1.35f };
+                Func<float, float, float, Vector3> at = (x, y, z) => new Vector3(x, y, z) / M;
+                int d;
+                if (s.L.Rear != null)
+                {
+                    var q = s.L.Rear;
+                    d = i % 2 == 0 ? near : -near;
+                    w.Ramp = true;
+                    w.StepLocal = at(d * q.RampX, up, q.FootZ); w.EdgeLocal = at(d * q.RampX, q.FloorY, q.SillZ); w.DoorLocal = at(d * q.RampX, q.Floor(q.InsideZ), q.InsideZ);
+                    if (mid.z > q.FootZ - 5f) w.Way.Add(at(near * 9.5f, up, q.FootZ - 5.4f));      // round the open doors
+                    w.Way.Add(at(d * 0.95f, up, q.FootZ - 4.3f));
+                }
+                else
+                {
+                    if (exits == null || exits.Length == 0) return false;
+                    int e = 0;                                          // the near side first, then the others in turn
+                    if (exits.Length > 1 && cBoth.Value) e = i % exits.Length; else for (int k = 0; k < exits.Length; k++) if (exits[k].Side == near) e = k;
+                    var x = exits[e];
+                    int no; used.TryGetValue(e, out no); used[e] = no + 1;
+                    float file = x.Files[no % x.Files.Length];
+                    d = x.Side == 0 ? near : x.Side;
+                    Func<Vector3, Vector3> f = v => x.Side == 0 ? at(file, v.y + up, v.z) : at(d * v.x, v.y + up, v.z + file);
+                    w.StepLocal = f(x.Step); w.EdgeLocal = f(x.Edge); w.DoorLocal = f(x.In);
+                    if (x.Side == 0 || x.Side != near) for (int k = x.Round.Length - 1; k >= 0; k--) w.Way.Add(at(d * x.Round[k].x, up, x.Round[k].y));
+                }
+                foreach (var lod in new[] { "_lod1", "_lod2" }) { Transform q; if (found.TryGetValue(m.name + lod, out q)) w.Far.Add(q); }
+                if (figures != null) { w.Men = figures; w.No = figures.Number(m); if (w.No < 0) w.Men = null; }
+                if (seats.Count > 0) { int c = seats.FindIndex(z => z.Key == d); if (c < 0) c = 0; w.Seat = seats[c].Value; seats.RemoveAt(c); }
+                s.Boarders.Add(w);
+            }
+            if (s.Boarders.Count == 0) { Log.LogWarning("No men named " + Figures.Man(id) + "1.. in " + id + ": they can't board."); return false; }
+            if (figures != null) figures.Busy = true;
+            u.RemoveWaypoints();
+            u._isMobileAndCanMove = false;
+            return true;
+        }
+
+        // one man on his way in: over the ground to the door, up, and gone (his seated figure appears)
+        static void Enter(Walker w, float dt)
+        {
+            if (w.Done || w.T == null || w.Heli == null || (w.Delay -= dt) > 0) return;
+            if (!w.Started)
+            {
+                w.Started = true;
+                w.Door = w.Heli.TransformPoint(w.DoorLocal * M / 68f); w.Edge = w.Heli.TransformPoint(w.EdgeLocal * M / 68f); w.Step = w.Heli.TransformPoint(w.StepLocal * M / 68f);
+                for (int i = 0; i < w.Way.Count; i++) w.Way[i] = w.Heli.TransformPoint(w.Way[i] * M / 68f);
+                w.Way.Insert(0, w.T.position); w.Way.Add(w.Step);
+                w.Face = Flat(w.T.forward).normalized;
+            }
+            float run = 0;
+            for (int i = 1; i < w.Way.Count; i++) run += Flat(w.Way[i] - w.Way[i - 1]).magnitude * M;
+            float rise = (w.Edge - w.Step).magnitude * M, deep = (w.Door - w.Edge).magnitude * M;
+            w.Gone += cRun.Value * (w.Gone < run || w.Ramp ? w.Pace : 0.6f) * dt;
+            Vector3 p, dir;
+            if (w.Gone < run)
+            {
+                float left = w.Gone;
+                p = w.Step; dir = Vector3.zero;
+                for (int i = 1; i < w.Way.Count; i++)
+                {
+                    float leg = Flat(w.Way[i] - w.Way[i - 1]).magnitude * M;
+                    if (left <= leg) { p = Vector3.Lerp(w.Way[i - 1], w.Way[i], left / Mathf.Max(0.01f, leg)); dir = Flat(w.Way[i] - w.Way[i - 1]); break; }
+                    left -= leg;
+                }
+                p.y = Ground(p);
+            }
+            else if (w.Gone < run + rise) { p = Vector3.Lerp(w.Step, w.Edge, (w.Gone - run) / rise); dir = Flat(w.Edge - w.Step); }
+            else if (w.Gone < run + rise + deep) { p = Vector3.Lerp(w.Edge, w.Door, (w.Gone - run - rise) / deep); dir = Flat(w.Door - w.Edge); }
+            else
+            {
+                w.Done = true;
+                if (w.Seat != null) foreach (var q in w.Seat) if (q != null) q.localScale = Vector3.one;
+                w.T.localScale = Vector3.zero;
+                Same(w);
+                return;
+            }
+            w.T.position = p;
+            if (dir.sqrMagnitude > 1e-12f) w.Face = Vector3.RotateTowards(w.Face, dir.normalized, 6f * dt, 0f);
+            if (w.Men != null)
+            {
+                w.Men.Show(w.No, w.Gone < run || w.Ramp ? Figures.Run(w.Gone + w.No * 0.7f) : Figures.Door(w.Gone - run));
+                w.T.localScale = w.Scale * w.Men.Tall(w.No);
+            }
+            w.T.rotation = Quaternion.LookRotation(w.Face.sqrMagnitude > 0.01f ? w.Face : Vector3.forward, Vector3.up);
+            Same(w);
+        }
+
+        // broken off: the whole squad stays where it was
+        static void Stay(Heli s)
+        {
+            LandUnit u = null;
+            foreach (var w in s.Boarders)
+            {
+                if (w.Seat != null && w.Done) foreach (var q in w.Seat) if (q != null) q.localScale = Vector3.zero;
+                if (w.Unit == null || w.T == null) continue;
+                u = w.Unit;
+                Finish(w);
+                if (w.Men != null) w.Men.Busy = false;
+            }
+            s.Boarders.Clear(); s.SeatsShown = -1;
+            if (u != null && !u.IsDestroyed) u._isMobileAndCanMove = true;
         }
 
         // ---------------------------------------------------------------- the men
@@ -2471,6 +2727,7 @@ namespace Mi24aTroopLanding
             if (GUILayout.Button(b)) Main(s);
             GUI.enabled = true;
             if (s.L.Ropes != null && men && s.Phase == Phase.Flying && GUILayout.Button("Rope the troops down")) Main(s, true);
+            if (s.CanPick && GUILayout.Button("Pick up troops")) PickUp(s);
             s.Wait = GUILayout.Toggle(s.Wait, s.Roping && s.Phase != Phase.Flying ? " Wait in the hover afterwards" : " Wait on the ground afterwards");
             GUI.DragWindow();
         }
@@ -2841,6 +3098,7 @@ namespace Mi24aTroopLanding
                     if (s.Auto) ini.writeValue(u._sectionName, Plugin.KeyAuto, s.AutoDone ? "Done" : "True");
                     if (s.Fire.HasValue) ini.writeValue(u._sectionName, Plugin.KeyFire, s.Fire.Value.ToString());
                     if (s.RopeFirst || (s.Roping && s.Phase != Phase.Flying && !s.SquadOut)) ini.writeValue(u._sectionName, Plugin.KeyRope, "True");
+                    if (s.PickFirst || (s.Picking && !s.SquadOut && s.Phase != Phase.Flying)) ini.writeValue(u._sectionName, Plugin.KeyPick, "True");
                     // one on its way down starts the approach again in the loaded game; one with its troops out just flies on
                     if (s.Phase == Phase.Armed && !s.FixedZone) ini.writeValue(u._sectionName, Plugin.KeyZone, "Last");
                     else if ((s.Phase == Phase.Armed || s.Phase == Phase.Approach || s.Phase == Phase.Down || (s.Phase == Phase.Ground && !s.SquadOut)))
@@ -2876,6 +3134,7 @@ namespace Mi24aTroopLanding
                 Func<string, string> key = k => ini.doesKeyExist(pvKey, k.Replace("Mi24aLanding", "TroopLanding")) ? k.Replace("Mi24aLanding", "TroopLanding") : k;
                 string kTroops = key(Plugin.KeyTroops), kAuto = key(Plugin.KeyAuto), kZone = key(Plugin.KeyZone);
                 if (ini.doesKeyExist(pvKey, Plugin.KeyKnown)) s.Seeded = true;
+                if (ini.doesKeyExist(pvKey, Plugin.KeyPick)) s.Picking = s.PickFirst = ini.readValue(pvKey, Plugin.KeyPick, "", false).Trim().ToLowerInvariant() == "true";
                 if (ini.doesKeyExist(pvKey, Plugin.KeyRope)) s.Roping = s.RopeFirst = s.L != null && s.L.Ropes != null && ini.readValue(pvKey, Plugin.KeyRope, "", false).Trim().ToLowerInvariant() == "true";
                 if (ini.doesKeyExist(pvKey, kTroops))
                 {
